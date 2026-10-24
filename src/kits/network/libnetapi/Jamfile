@@ -19,6 +19,7 @@ for architectureObject in [ MultiArchSubDirSetup ] {
 
 		UsePrivateSystemHeaders ;
 
+		local localOpenSSLLibraries ;
 		if [ FIsBuildFeatureEnabled openssl ] {
 			SubDirC++Flags -DOPENSSL_ENABLED -DOPENSSL_API_COMPAT=10101 -DOPENSSL_NO_DEPRECATED=1 ;
 			UseBuildFeatureHeaders openssl ;
@@ -27,6 +28,15 @@ for architectureObject in [ MultiArchSubDirSetup ] {
 				: [ BuildFeatureAttribute openssl : headers ] ;
 				# Dependency needed to trigger downloading/unzipping the package
 				# before compiling the files.
+			SetupFeatureObjectsDir ssl ;
+		} else if $(HAIKU_LOCAL_OPENSSL) {
+			# No openssl3 package exists for this architecture yet, so point
+			# HAIKU_LOCAL_OPENSSL at a staged tree with develop/headers/openssl
+			# and develop/lib/lib{ssl,crypto}.so instead.
+			SubDirC++Flags -DOPENSSL_ENABLED -DOPENSSL_API_COMPAT=10101 -DOPENSSL_NO_DEPRECATED=1 ;
+			SubDirSysHdrs $(HAIKU_LOCAL_OPENSSL)/develop/headers ;
+			localOpenSSLLibraries = $(HAIKU_LOCAL_OPENSSL)/develop/lib/libssl.so
+				$(HAIKU_LOCAL_OPENSSL)/develop/lib/libcrypto.so ;
 			SetupFeatureObjectsDir ssl ;
 		} else {
 			SetupFeatureObjectsDir no-ssl ;
@@ -61,6 +71,7 @@ for architectureObject in [ MultiArchSubDirSetup ] {
 			:
 			be shared $(TARGET_NETWORK_LIBS) [ TargetLibstdc++ ]
 			[ TargetLibsupc++ ] [ BuildFeatureAttribute openssl : libraries ]
+			$(localOpenSSLLibraries)
 			[ BuildFeatureAttribute icu : libraries ]
 			;
 	}
