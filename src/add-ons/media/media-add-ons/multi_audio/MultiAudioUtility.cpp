@@ -126,7 +126,16 @@ convert_from_media_format(uint32 format)
 uint32
 select_sample_rate(uint32 rate)
 {
-	// highest rate
+	// Prefer 48 kHz, the rate the system mixer runs at, then 44.1 kHz: a
+	// higher rate makes every buffer go through a resampler for no gain (and
+	// under QEMU a second one in the host, which pops). A higher rate can
+	// still be picked in the Media preferences.
+	if ((rate & B_SR_48000) != 0)
+		return B_SR_48000;
+	if ((rate & B_SR_44100) != 0)
+		return B_SR_44100;
+
+	// otherwise the highest rate
 	uint32 crate = B_SR_1536000;
 	while (crate != 0) {
 		if (rate & crate)
