@@ -247,8 +247,26 @@ analyze_image_haiku_version_and_abi(int fd, image_t* image, elf_ehdr& eheader,
 			FATAL("%s: Failed to get gcc version.\n", image->path);
 				// not really fatal, actually
 
+#ifdef __i386__
 			// assume ancient BeOS
 			image->abi = B_HAIKU_ABI_GCC_2_ANCIENT;
+#else
+			// gcc 2 only ever targeted 32 bit x86, so on any other
+			// architecture the image cannot be a gcc 2 one and guessing that
+			// it is does real damage. It is not only a version number:
+			// load_container() reads the major ABI back and, seeing gcc 2,
+			// points the library search at the x86_gcc2 subdirectory of every
+			// system library directory -- which does not exist here -- and
+			// picks the dependencies-only symbol resolution strategy. The
+			// result is that the image fails to load at all, reporting each
+			// of its libraries as missing.
+			//
+			// Reaching this point does not mean the image is old. It also
+			// happens for an ordinary modern binary whose .comment section
+			// has been stripped, because that section is all
+			// analyze_object_gcc_version() has to go on.
+			image->abi = B_HAIKU_ABI_GCC_4;
+#endif
 		}
 	}
 
