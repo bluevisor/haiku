@@ -507,6 +507,10 @@ InputServer::MessageReceived(BMessage* message)
 		case IS_SET_CLICK_SPEED:
 			status = HandleGetSetClickSpeed(message, &reply);
 			break;
+		case IS_GET_MOUSE_NATURAL_SCROLLING:
+		case IS_SET_MOUSE_NATURAL_SCROLLING:
+			status = HandleGetSetMouseNaturalScrolling(message, &reply);
+			break;
 		case IS_GET_KEY_REPEAT_RATE:
 			status = HandleGetSetKeyRepeatRate(message, &reply);
 			break;
@@ -1001,6 +1005,41 @@ InputServer::HandleGetSetClickSpeed(BMessage* message, BMessage* reply)
 	if (settings == NULL)
 		settings = _RunningMouseSettings();
 	return reply->AddInt64("speed", settings->ClickSpeed());
+}
+
+
+status_t
+InputServer::HandleGetSetMouseNaturalScrolling(BMessage* message,
+	BMessage* reply)
+{
+	BString mouseName;
+	message->FindString("mouse_name", &mouseName);
+
+	MouseSettings* settings = _GetSettingsForMouse(mouseName);
+
+	bool naturalScrolling;
+	if (message->FindBool("natural_scrolling", &naturalScrolling) == B_OK) {
+		if (settings == NULL) {
+			BList allSettings;
+			_RunningMiceSettings(allSettings);
+			int count = allSettings.CountItems();
+			for (int i = 0; i < count; i++) {
+				static_cast<MouseSettings*>(allSettings.ItemAt(i))
+					->SetNaturalScrolling(naturalScrolling);
+			}
+		} else {
+			settings->SetNaturalScrolling(naturalScrolling);
+		}
+
+		be_app_messenger.SendMessage(IS_SAVE_SETTINGS);
+
+		return _PostMouseControlMessage(IS_NATURAL_SCROLLING_CHANGED,
+			mouseName);
+	}
+
+	if (settings == NULL)
+		settings = _RunningMouseSettings();
+	return reply->AddBool("natural_scrolling", settings->NaturalScrolling());
 }
 
 

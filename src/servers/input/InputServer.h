@@ -142,6 +142,8 @@ class InputServer : public BApplication {
 		status_t HandleGetSetMouseMap(BMessage* message, BMessage* reply);
 		status_t HandleGetSetKeyboardID(BMessage* message, BMessage* reply);
 		status_t HandleGetSetClickSpeed(BMessage* message, BMessage* reply);
+		status_t HandleGetSetMouseNaturalScrolling(BMessage* message,
+			BMessage* reply);
 		status_t HandleGetSetKeyRepeatRate(BMessage* message, BMessage* reply);
 		status_t HandleGetSetKeyMap(BMessage* message, BMessage* reply);
 		status_t HandleFocusUnfocusIMAwareView(BMessage* message, BMessage* reply);

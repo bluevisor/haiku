@@ -141,6 +141,24 @@ InputMouse::MessageReceived(BMessage* message)
 			break;
 		}
 
+		case kMsgNaturalScrolling:
+		{
+			BHandler* handler;
+			if (message->FindPointer(
+					"source", reinterpret_cast<void**>(&handler))
+				== B_OK) {
+				BCheckBox* naturalScrollingBox
+					= dynamic_cast<BCheckBox*>(handler);
+				if (naturalScrollingBox != NULL) {
+					fSettings->SetNaturalScrolling(
+						naturalScrollingBox->Value() == B_CONTROL_ON);
+				}
+				fDefaultsButton->SetEnabled(fSettings->IsDefaultable());
+				fRevertButton->SetEnabled(fSettings->IsRevertable());
+			}
+			break;
+		}
+
 		case kMsgDoubleClickSpeed:
 		{
 			int32 value;
