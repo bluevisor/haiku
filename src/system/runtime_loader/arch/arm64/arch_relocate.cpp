@@ -8,6 +8,7 @@
 #include <stdlib.h>
 
 #include "arch_elf.h"
+#include "elf_tls.h"
 #include "runtime_loader_private.h"
 
 #include <runtime_loader.h>
@@ -19,6 +20,30 @@
 #else
 #	define TRACE(x) ;
 #endif
+
+
+/*	The argument half of a TLS descriptor.
+
+	A descriptor is two words and the second one is ours to define, so it
+	points at this: the module whose TLS block holds the variable and the
+	offset within that block. Haiku resolves those lazily per thread, which is
+	why the pair has to survive until the first access rather than being
+	folded into an address here.
+*/
+struct tlsdesc_arg {
+	unsigned	module;
+	addr_t		offset;
+};
+
+
+extern "C" void __haiku_tlsdesc_resolve();
+
+
+extern "C" void*
+__haiku_tlsdesc_lookup(struct tlsdesc_arg* arg)
+{
+	return get_tls_address(arg->module, arg->offset);
+}
 
 
 static status_t
@@ -69,6 +94,26 @@ relocate_rela(image_t* rootImage, image_t* image, Elf64_Rela* rel,
 			case R_AARCH64_TLS_DTPREL64:
 				relocValue = symAddr;
 				break;
+			case R_AARCH64_TLSDESC:
+			{
+				// Two words rather than one, so this writes them itself and
+				// skips the store below. clang uses this form for the general
+				// and local dynamic models on AArch64 and offers no way to ask
+				// for the older __tls_get_addr sequence, so without it nothing
+				// built with clang that has a thread_local can be loaded.
+				struct tlsdesc_arg* arg
+					= (struct tlsdesc_arg*)malloc(sizeof(struct tlsdesc_arg));
+				if (arg == NULL)
+					return B_NO_MEMORY;
+				arg->module = symbolImage == NULL
+					? image->dso_tls_id : symbolImage->dso_tls_id;
+				arg->offset = symAddr + rel[i].r_addend;
+
+				((Elf64_Addr*)relocAddr)[0]
+					= (Elf64_Addr)&__haiku_tlsdesc_resolve;
+				((Elf64_Addr*)relocAddr)[1] = (Elf64_Addr)arg;
+				continue;
+			}
 			default:
 				TRACE(("unhandled relocation type %d\n", type));
 				return B_BAD_DATA;

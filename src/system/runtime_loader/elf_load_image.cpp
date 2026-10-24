@@ -642,7 +642,10 @@ load_image(char const* name, image_type type, const char* rpath, const char* run
 
 	// If sSearchPathSubDir is unset (meaning, this is the first image we're
 	// loading) we init the search path subdir if the compiler version doesn't
-	// match ours.
+	// match ours. Both subdirectories below hold x86 libraries, so this only
+	// means anything on x86; elsewhere a hit would send the loader looking
+	// for every library in a directory that cannot exist.
+#if defined(__i386__) || defined(__x86_64__)
 	if (sSearchPathSubDir == NULL) {
 		#if __GNUC__ == 2 || (defined(_COMPAT_MODE) && !defined(__x86_64__))
 			if ((image->abi & B_HAIKU_ABI_MAJOR) == B_HAIKU_ABI_GCC_4)
@@ -653,6 +656,7 @@ load_image(char const* name, image_type type, const char* rpath, const char* run
 				sSearchPathSubDir = "x86_gcc2";
 		#endif
 	}
+#endif
 
 	// init gcc version dependent image flags
 	// symbol resolution strategy
