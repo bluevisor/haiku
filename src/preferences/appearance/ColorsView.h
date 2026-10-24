@@ -56,10 +56,13 @@ private:
 			void				_SetColor(color_which which, rgb_color color);
 			void				_SetCurrentColor(rgb_color color);
 			void				_SetUIColors(const BMessage& colors);
+			void				_SetDarkMode(bool dark);
+			void				_UpdateDarkModeCheckBox();
 
 private:
 			BColorControl*		fPicker;
 
+			BCheckBox*			fDarkModeCheckBox;
 			BCheckBox*			fAutoSelectCheckBox;
 			BListView*			fAttrList;
 
