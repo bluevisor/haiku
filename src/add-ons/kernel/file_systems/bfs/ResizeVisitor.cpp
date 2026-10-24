@@ -93,6 +93,10 @@ ResizeVisitor::Resize(off_t size, bool dryRun, disk_job_id job)
 			return status;
 		}
 	} else {
+		// The allowed range only applies to moving data out of the way; the
+		// growing log has to be allocated in front of it.
+		GetVolume()->Allocator().SetAllowedRange(0, 0);
+
 		status = GetVolume()->GetJournal(0)->MoveLog(fNewLog);
 		if (status != B_OK) {
 			FATAL(("Resize: Failed to move the log area!\n"));
