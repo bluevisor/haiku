@@ -112,6 +112,20 @@ get_default_colors(BMessage* message)
 
 
 void
+get_system_colors(BMessage* message, bool dark)
+{
+	if (message == NULL)
+		return;
+
+	for (int32 index = 0; index < kColorWhichCount; ++index) {
+		color_which which = index_to_color_which(index);
+		message->AddColor(ui_color_name(which),
+			BPrivate::GetSystemColor(which, dark));
+	}
+}
+
+
+void
 get_current_colors(BMessage* message)
 {
 	if (message == NULL)
