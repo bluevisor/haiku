@@ -59,6 +59,9 @@ public:
 		bool AcceptFirstClick() const { return fAcceptFirstClick; }
 		void SetAcceptFirstClick(bool accept_first_click);
 
+		bool NaturalScrolling() const { return fNaturalScrolling; }
+		void SetNaturalScrolling(bool naturalScrolling);
+
 		mouse_settings* GetSettings();
 
 private:
@@ -71,6 +74,8 @@ private:
 		mode_focus_follows_mouse	fOriginalFocusFollowsMouseMode;
 		bool						fAcceptFirstClick;
 		bool						fOriginalAcceptFirstClick;
+		bool						fNaturalScrolling;
+		bool						fOriginalNaturalScrolling;
 
 		mouse_settings	fSettings, fOriginalSettings;
 };

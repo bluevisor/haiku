@@ -17,6 +17,8 @@
 
 #include <stdio.h>
 
+#include <mouse_natural_scrolling.h>
+
 
 MouseSettings::MouseSettings(BString name)
 	:
@@ -29,6 +31,7 @@ MouseSettings::MouseSettings(BString name)
 	fOriginalMode = fMode;
 	fOriginalFocusFollowsMouseMode = fFocusFollowsMouseMode;
 	fOriginalAcceptFirstClick = fAcceptFirstClick;
+	fOriginalNaturalScrolling = fNaturalScrolling;
 }
 
 
@@ -55,6 +58,8 @@ MouseSettings::_RetrieveSettings()
 	fMode = mouse_mode();
 	fFocusFollowsMouseMode = focus_follows_mouse_mode();
 	fAcceptFirstClick = accept_first_click();
+	if (get_mouse_natural_scrolling(fName, &fNaturalScrolling) != B_OK)
+		fNaturalScrolling = kDefaultNaturalScrolling;
 
 	return B_OK;
 }
@@ -71,6 +76,7 @@ MouseSettings::Defaults()
 	SetMouseMode(B_NORMAL_MOUSE);
 	SetFocusFollowsMouseMode(B_NORMAL_FOCUS_FOLLOWS_MOUSE);
 	SetAcceptFirstClick(kDefaultAcceptFirstClick);
+	SetNaturalScrolling(kDefaultNaturalScrolling);
 
 	mouse_map map;
 	for (int i = 0; i < B_MAX_MOUSE_BUTTONS; i++)
@@ -90,6 +96,7 @@ MouseSettings::IsDefaultable() const
 		|| fMode != B_NORMAL_MOUSE
 		|| fFocusFollowsMouseMode != B_NORMAL_FOCUS_FOLLOWS_MOUSE
 		|| fAcceptFirstClick != kDefaultAcceptFirstClick
+		|| fNaturalScrolling != kDefaultNaturalScrolling
 		|| fSettings.map.button[0] != B_PRIMARY_MOUSE_BUTTON
 		|| fSettings.map.button[1] != B_SECONDARY_MOUSE_BUTTON
 		|| fSettings.map.button[2] != B_TERTIARY_MOUSE_BUTTON
@@ -110,6 +117,7 @@ MouseSettings::Revert()
 	SetMouseMode(fOriginalMode);
 	SetFocusFollowsMouseMode(fOriginalFocusFollowsMouseMode);
 	SetAcceptFirstClick(fOriginalAcceptFirstClick);
+	SetNaturalScrolling(fOriginalNaturalScrolling);
 
 	SetMapping(fOriginalSettings.map);
 }
@@ -126,6 +134,7 @@ MouseSettings::IsRevertable() const
 		|| fMode != fOriginalMode
 		|| fFocusFollowsMouseMode != fOriginalFocusFollowsMouseMode
 		|| fAcceptFirstClick != fOriginalAcceptFirstClick
+		|| fNaturalScrolling != fOriginalNaturalScrolling
 		|| fSettings.map.button[0] != fOriginalSettings.map.button[0]
 		|| fSettings.map.button[1] != fOriginalSettings.map.button[1]
 		|| fSettings.map.button[2] != fOriginalSettings.map.button[2]
@@ -225,6 +234,14 @@ MouseSettings::SetAcceptFirstClick(bool accept_first_click)
 {
 	set_accept_first_click(accept_first_click);
 	fAcceptFirstClick = accept_first_click;
+}
+
+
+void
+MouseSettings::SetNaturalScrolling(bool naturalScrolling)
+{
+	if (set_mouse_natural_scrolling(fName, naturalScrolling) == B_OK)
+		fNaturalScrolling = naturalScrolling;
 }
 
 

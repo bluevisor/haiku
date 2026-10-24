@@ -11,6 +11,8 @@
 
 #include "MouseSettings.h"
 
+#include <mouse_natural_scrolling.h>
+
 #include <stdio.h>
 
 #include <FindDirectory.h>
@@ -100,6 +102,8 @@ MouseSettings::Dump()
 	printf("focus follows mouse mode:\t%s\n", focus_follows_mouse_mode);
 	printf("accept first click:\t%s\n", fAcceptFirstClick
 		? "enabled" : "disabled");
+	printf("natural scrolling:\t%s\n", fNaturalScrolling
+		? "enabled" : "disabled");
 }
 #endif
 
@@ -117,6 +121,7 @@ MouseSettings::Defaults()
 	SetMouseMode(B_NORMAL_MOUSE);
 	SetFocusFollowsMouseMode(B_NORMAL_FOCUS_FOLLOWS_MOUSE);
 	SetAcceptFirstClick(kDefaultAcceptFirstClick);
+	SetNaturalScrolling(kDefaultNaturalScrolling);
 
 	for (int i = 0; i < B_MAX_MOUSE_BUTTONS; i++)
 		fSettings.map.button[i] = B_MOUSE_BUTTON(i + 1);
@@ -234,6 +239,13 @@ MouseSettings::SetAcceptFirstClick(bool acceptFirstClick)
 }
 
 
+void
+MouseSettings::SetNaturalScrolling(bool naturalScrolling)
+{
+	fNaturalScrolling = naturalScrolling;
+}
+
+
 /* MultiMouseSettings functions */
 
 MultipleMouseSettings::MultipleMouseSettings()
@@ -295,6 +307,10 @@ MultipleMouseSettings::RetrieveSettings()
 			message.FindData("mouseSettings", B_ANY_TYPE, i,
 				(const void**)&settings, &size);
 			MouseSettings* mouseSettings = new MouseSettings(settings);
+			// absent from settings files written before the option existed
+			bool naturalScrolling;
+			if (message.FindBool("naturalScrolling", i, &naturalScrolling) == B_OK)
+				mouseSettings->SetNaturalScrolling(naturalScrolling);
 			fMouseSettingsObject.insert(std::pair<BString, MouseSettings*>
 				(deviceName, mouseSettings));
 			i++;
@@ -312,6 +328,7 @@ MultipleMouseSettings::Archive(BMessage* into, bool deep) const
 		into->AddString("mouseDevice", itr->first);
 		into->AddData("mouseSettings", B_ANY_TYPE, itr->second->GetSettings(),
 			sizeof(*(itr->second->GetSettings())));
+		into->AddBool("naturalScrolling", itr->second->NaturalScrolling());
 	}
 
 	return B_OK;

@@ -95,6 +95,10 @@ SettingsView::SettingsView(MouseSettings& settings)
 	fAcceptFirstClickBox = new BCheckBox(
 		B_TRANSLATE("Accept first click"), new BMessage(kMsgAcceptFirstClick));
 
+	// Add the "Natural scrolling" check box
+	fNaturalScrollingBox = new BCheckBox(
+		B_TRANSLATE("Natural scrolling"), new BMessage(kMsgNaturalScrolling));
+
 	// Build the layout
 
 	// Layout is :
@@ -140,6 +144,7 @@ SettingsView::SettingsView(MouseSettings& settings)
 			.AddGlue()
 			.AddGroup(B_VERTICAL, 0)
 				.Add(fAcceptFirstClickBox)
+				.Add(fNaturalScrollingBox)
 				.End()
 			.End();
 
@@ -199,4 +204,7 @@ SettingsView::UpdateFromSettings()
 		fSettings.AcceptFirstClick() ? B_CONTROL_ON : B_CONTROL_OFF);
 	fAcceptFirstClickBox->SetEnabled(
 		fSettings.MouseMode() != B_FOCUS_FOLLOWS_MOUSE);
+
+	fNaturalScrollingBox->SetValue(
+		fSettings.NaturalScrolling() ? B_CONTROL_ON : B_CONTROL_OFF);
 }

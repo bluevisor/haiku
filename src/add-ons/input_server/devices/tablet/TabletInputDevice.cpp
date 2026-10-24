@@ -30,6 +30,7 @@
 
 #include <kb_mouse_settings.h>
 #include <keyboard_mouse_driver.h>
+#include <mouse_natural_scrolling.h>
 
 
 #undef TRACE
@@ -92,6 +93,7 @@ private:
 
 			input_device_ref	fDeviceRef;
 			mouse_settings		fSettings;
+			bool				fNaturalScrolling;
 
 			thread_id			fThread;
 	volatile bool				fActive;
@@ -114,6 +116,7 @@ TabletDevice::TabletDevice(TabletInputDevice& target, const char* driverPath)
 	fTarget(target),
 	fPath(driverPath),
 	fDevice(-1),
+	fNaturalScrolling(kDefaultNaturalScrolling),
 	fThread(-1),
 	fActive(false),
 	fUpdateSettings(false)
@@ -340,6 +343,11 @@ TabletDevice::_ControlThread()
 			}
 
 			if (movements.wheel_ydelta != 0 || movements.wheel_xdelta != 0) {
+				if (fNaturalScrolling) {
+					movements.wheel_xdelta = -movements.wheel_xdelta;
+					movements.wheel_ydelta = -movements.wheel_ydelta;
+				}
+
 				BMessage* message = new BMessage(B_MOUSE_WHEEL_CHANGED);
 				if (message == NULL)
 					continue;
@@ -388,6 +396,12 @@ TabletDevice::_UpdateSettings()
 		LOG_ERR("error when get_click_speed\n");
 	else
 		ioctl(fDevice, MS_SET_CLICKSPEED, &fSettings.click_speed, sizeof(bigtime_t));
+
+	bool naturalScrolling;
+	if (get_mouse_natural_scrolling(fDeviceRef.name, &naturalScrolling) != B_OK)
+		LOG_ERR("error when get_mouse_natural_scrolling\n");
+	else
+		fNaturalScrolling = naturalScrolling;
 }
 
 
@@ -480,7 +494,8 @@ TabletInputDevice::Control(const char* name, void* cookie,
 	if (command == B_NODE_MONITOR)
 		return _HandleMonitor(message);
 
-	if (command == B_CLICK_SPEED_CHANGED)
+	if (command == B_CLICK_SPEED_CHANGED
+		|| command == IS_NATURAL_SCROLLING_CHANGED)
 		return device->UpdateSettings();
 
 	return B_BAD_VALUE;

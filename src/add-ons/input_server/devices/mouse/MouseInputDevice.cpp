@@ -33,6 +33,7 @@
 
 #include <kb_mouse_settings.h>
 #include <keyboard_mouse_driver.h>
+#include <mouse_natural_scrolling.h>
 #include <touchpad_settings.h>
 
 #include "movement_maker.h"
@@ -110,6 +111,7 @@ private:
 			input_device_ref	fDeviceRef;
 			mouse_settings		fSettings;
 			bool				fDeviceRemapsButtons;
+			bool				fNaturalScrolling;
 
 			thread_id			fThread;
 	volatile bool				fActive;
@@ -138,6 +140,7 @@ MouseDevice::MouseDevice(MouseInputDevice& target, const char* driverPath)
 	fPath(driverPath),
 	fDevice(-1),
 	fDeviceRemapsButtons(false),
+	fNaturalScrolling(kDefaultNaturalScrolling),
 	fThread(-1),
 	fActive(false),
 	fUpdateSettings(false),
@@ -487,6 +490,13 @@ MouseDevice::_ControlThread()
 		}
 
 		if (movements.wheel_ydelta != 0 || movements.wheel_xdelta != 0) {
+			// touchpads apply their own natural scrolling setting
+			// in TouchpadMovement
+			if (fNaturalScrolling && !fIsTouchpad) {
+				movements.wheel_xdelta = -movements.wheel_xdelta;
+				movements.wheel_ydelta = -movements.wheel_ydelta;
+			}
+
 			BMessage* message = new BMessage(B_MOUSE_WHEEL_CHANGED);
 			if (message == NULL)
 				continue;
@@ -567,6 +577,12 @@ MouseDevice::_UpdateSettings()
 		LOG_ERROR("error when get_mouse_type\n");
 	else
 		ioctl(fDevice, MS_SET_TYPE, &fSettings.type);
+
+	bool naturalScrolling;
+	if (get_mouse_natural_scrolling(fDeviceRef.name, &naturalScrolling) != B_OK)
+		LOG_ERROR("error when get_mouse_natural_scrolling\n");
+	else
+		fNaturalScrolling = naturalScrolling;
 }
 
 
@@ -778,8 +794,9 @@ MouseInputDevice::Control(const char* name, void* cookie,
 	if (command == B_SET_TOUCHPAD_SETTINGS)
 		return device->UpdateTouchpadSettings(message);
 
-	if (command >= B_MOUSE_TYPE_CHANGED
-		&& command <= B_MOUSE_ACCELERATION_CHANGED)
+	if ((command >= B_MOUSE_TYPE_CHANGED
+			&& command <= B_MOUSE_ACCELERATION_CHANGED)
+		|| command == IS_NATURAL_SCROLLING_CHANGED)
 		return device->UpdateSettings();
 
 	return B_BAD_VALUE;

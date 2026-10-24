@@ -65,6 +65,9 @@ class MouseSettings {
 		bool AcceptFirstClick() const { return fAcceptFirstClick; }
 		void SetAcceptFirstClick(bool acceptFirstClick);
 
+		bool NaturalScrolling() const { return fNaturalScrolling; }
+		void SetNaturalScrolling(bool naturalScrolling);
+
 		const mouse_settings* GetSettings() { return &fSettings; }
 
 	private:
@@ -72,6 +75,7 @@ class MouseSettings {
 
 	private:
 		mouse_settings	fSettings;
+		bool			fNaturalScrolling;
 
 		// FIXME all these extra settings are not specific to each mouse.
 		// They should be moved into MultipleMouseSettings directly

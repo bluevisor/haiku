@@ -47,6 +47,7 @@ class SettingsView : public BBox {
 				BSlider*		fClickSpeedSlider;
 				BSlider*		fMouseSpeedSlider;
 				BSlider*		fAccelerationSlider;
+				BCheckBox*		fNaturalScrollingBox;
 };
 
 #endif	/* SETTINGS_VIEW_H */
