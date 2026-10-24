@@ -752,7 +752,7 @@ BlockAllocator::Reinitialize()
 		// would cause a deadlock
 
 	delete[] fGroups;
-	return Initialize(true, true);
+	return Initialize(true, false);
 }
 
 
