@@ -324,7 +324,8 @@ enum {
 	FLAG_OPTION_SACK_PERMITTED	= 0x80,
 	FLAG_AUTO_RECEIVE_BUFFER_SIZE = 0x100,
 	FLAG_CAN_NOTIFY 			= 0x200,
-	FLAG_USER_CLOSED			= 0x400
+	FLAG_USER_CLOSED			= 0x400,
+	FLAG_FINISH_RECEIVED		= 0x800
 };
 
 
@@ -628,6 +629,8 @@ TCPEndpoint::Connect(const sockaddr* address)
 		return EISCONN;
 	} else if (fState != CLOSED)
 		return EALREADY;
+
+	fFlags &= ~FLAG_FINISH_RECEIVED;
 
 	// consider destination address INADDR_ANY as INADDR_LOOPBACK
 	sockaddr_storage _address;
@@ -947,7 +950,11 @@ TCPEndpoint::ReadData(size_t numBytes, uint32 flags, net_buffer** _buffer)
 	if (fState == CLOSED || fState == LISTEN) {
 		if (socket->error != B_OK)
 			return socket->error;
-		return ENOTCONN;
+		// Once the peer's FIN was received, a connection that went on to
+		// CLOSED (our FIN acknowledged in LAST_ACK, or TIME_WAIT expired)
+		// still reads its queued data and then end-of-file, not ENOTCONN.
+		if (fState == LISTEN || (fFlags & FLAG_FINISH_RECEIVED) == 0)
+			return ENOTCONN;
 	}
 
 	bigtime_t timeout = 0;
@@ -978,7 +985,8 @@ TCPEndpoint::ReadData(size_t numBytes, uint32 flags, net_buffer** _buffer)
 
 	while (true) {
 		if (fState == CLOSING || fState == WAIT_FOR_FINISH_ACKNOWLEDGE
-			|| fState == TIME_WAIT) {
+			|| fState == TIME_WAIT
+			|| (fState == CLOSED && (fFlags & FLAG_FINISH_RECEIVED) != 0)) {
 			// ``Connection closing''.
 			if (fReceiveQueue.Available() > 0)
 				break;
@@ -1562,6 +1570,10 @@ TCPEndpoint::_Spawn(TCPEndpoint* parent, tcp_segment_header& segment,
 		return DROP;
 	}
 
+	// An accepted connection reports closing and errors to select()/poll()
+	// like a connect()ed one; without this flag a closed one never polls
+	// readable, so its reader never sees end-of-file.
+	fFlags |= FLAG_CAN_NOTIFY;
 	fState = SYNCHRONIZE_RECEIVED;
 	T(Spawn(parent, this));
 
@@ -1934,6 +1946,7 @@ TCPEndpoint::_Receive(tcp_segment_header& segment, net_buffer* buffer)
 		if (fState != CLOSED && fState != LISTEN && fState != SYNCHRONIZE_SENT) {
 			TRACE("Receive(): peer is finishing connection!");
 			fReceiveNext++;
+			fFlags |= FLAG_FINISH_RECEIVED;
 			notify = true;
 
 			// FIN implies PUSH
