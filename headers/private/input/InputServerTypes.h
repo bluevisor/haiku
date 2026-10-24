@@ -26,6 +26,8 @@
 #define IS_SET_KEYBOARD_ID 				'Isid'
 #define IS_GET_CLICK_SPEED 				'Igcs'
 #define IS_SET_CLICK_SPEED 				'Iscs'
+#define IS_GET_MOUSE_NATURAL_SCROLLING	'Igns'
+#define IS_SET_MOUSE_NATURAL_SCROLLING	'Isns'
 #define IS_GET_KEY_REPEAT_RATE 			'Igrr'
 #define IS_SET_KEY_REPEAT_RATE 			'Isrr'
 #define IS_GET_KEY_MAP					'Igkm'
@@ -40,6 +42,8 @@
 #define IS_START_DEVICE					'Istd'
 #define IS_STOP_DEVICE					'Ispd'
 #define IS_CONTROL_DEVICES				'Icnd'
+#define IS_NATURAL_SCROLLING_CHANGED	'Incs'
+	// BInputServerDevice::Control() code for pointing devices
 #define SYSTEM_SHUTTING_DOWN			'SSDn'
 
 #define IS_SAVE_SETTINGS			'Isst'
