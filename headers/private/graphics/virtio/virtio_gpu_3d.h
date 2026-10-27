@@ -42,6 +42,19 @@ enum {
 	VIRTIO_GPU_3D_EXECBUFFER,
 	VIRTIO_GPU_3D_FENCE_BIND,
 	VIRTIO_GPU_3D_FENCE_WAIT,
+	VIRTIO_GPU_3D_WAIT_DISPLAY,
+};
+
+
+/* WAIT_DISPLAY: blocks until the host changes the preferred display size
+   (VIRTIO_GPU_EVENT_DISPLAY) or the timeout runs out, then returns the
+   host's preferred size for scanout 0. A negative timeout returns at once. */
+struct virtio_gpu_3d_wait_display {
+	bigtime_t	timeout;
+	uint32		width;
+	uint32		height;
+	uint32		changed;
+	uint32		pad;
 };
 
 
