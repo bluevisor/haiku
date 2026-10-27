@@ -34,6 +34,7 @@ All rights reserved.
 
 
 #include "PoseView.h"
+#include "QuickLookWindow.h"
 
 #include <algorithm>
 #include <functional>
@@ -252,6 +253,7 @@ BPoseView::BPoseView(Model* model, uint32 viewMode)
 	fLastFilterStringLength(0),
 	fStartFrame(0, 0, 0, 0),
 	fLastKeyTime(0),
+	fQuickLookVisible(false),
 	fLastDeskbarFrameCheckTime(LONGLONG_MIN),
 	fDeskbarFrame(0, 0, -1, -1),
 	fTextWidgetToCheck(NULL),
@@ -910,6 +912,8 @@ BPoseView::StopWatching()
 void
 BPoseView::DetachedFromWindow()
 {
+	CloseQuickLook(false, true);
+
 	if (fTitleView && !fTitleView->Window())
 		delete fTitleView;
 
@@ -2402,7 +2406,24 @@ BPoseView::MessageReceived(BMessage* message)
 			FSClipboardPaste(TargetModel(), kCreateLink);
 			break;
 
+		case kQuickLookHidden:
+			fQuickLookVisible = false;
+			break;
+
+		case B_KEY_DOWN:
+		{
+			// keys forwarded by the Quick Look window when it had focus
+			const char* bytes;
+			if (message->FindString("bytes", &bytes) == B_OK)
+				KeyDown(bytes, strlen(bytes));
+			break;
+		}
+
 		case B_CANCEL:
+			if (IsQuickLookOpen()) {
+				CloseQuickLook();
+				break;
+			}
 			if (FSClipboardHasRefs())
 				FSClipboardClear();
 			if (IsTypeAheadFiltering())
@@ -6711,6 +6732,15 @@ BPoseView::ShowSelectionWindow()
 void
 BPoseView::KeyDown(const char* bytes, int32 count)
 {
+	_KeyDown(bytes, count);
+	if (bytes[0] != B_SPACE)
+		UpdateQuickLook();
+}
+
+
+void
+BPoseView::_KeyDown(const char* bytes, int32 count)
+{
 	char key = bytes[0];
 
 	switch (key) {
@@ -6894,6 +6924,23 @@ BPoseView::KeyDown(const char* bytes, int32 count)
 
 		default:
 		{
+			if (key == B_SPACE && !IsFilePanel()
+				&& (modifiers() & (B_SHIFT_KEY | B_COMMAND_KEY | B_CONTROL_KEY
+					| B_OPTION_KEY)) == 0) {
+				// Space previews the selection (Quick Look) unless the user
+				// is in the middle of typing a name.
+				bigtime_t doubleClickSpeed;
+				get_click_speed(&doubleClickSpeed);
+				bool typing = IsTypeAheadFiltering()
+					? fFilterStrings.LastItem()->Length() > 0
+					: (sMatchString.Length() > 0
+						&& system_time() - fLastKeyTime < doubleClickSpeed * 2);
+				if (!typing) {
+					ToggleQuickLook();
+					break;
+				}
+			}
+
 			// handle typeahead selection / filtering
 
 			if (ViewMode() == kListMode && TrackerSettings().TypeAheadFiltering()) {
@@ -6950,6 +6997,104 @@ BPoseView::KeyDown(const char* bytes, int32 count)
 	}
 }
 
+
+
+bool
+BPoseView::IsQuickLookOpen() const
+{
+	return fQuickLookVisible && fQuickLook.IsValid();
+}
+
+
+/*!	The screen frame of the first selected pose's icon, for the Quick Look
+	zoom; invalid if it is scrolled out of view.
+*/
+BRect
+BPoseView::_QuickLookIconFrame()
+{
+	BPose* pose = fSelectionList->FirstItem();
+	if (pose == NULL || Window() == NULL)
+		return BRect();
+
+	BRect rect;
+	if (ViewMode() == kListMode) {
+		int32 index = CurrentPoseList()->IndexOf(pose);
+		rect = CalcPoseRectList(pose, index, true);
+		rect.right = rect.left + rect.Height();
+	} else {
+		rect = CalcPoseRectIcon(pose);
+		float size = IconSizeInt();
+		float left = rect.left + (rect.Width() - size) / 2;
+		rect.Set(left, rect.top, left + size, rect.top + size);
+	}
+	if (!Bounds().Intersects(rect))
+		return BRect();
+	return ConvertToScreen(rect);
+}
+
+
+void
+BPoseView::ToggleQuickLook()
+{
+	if (IsQuickLookOpen()) {
+		CloseQuickLook();
+		return;
+	}
+
+	BPose* pose = fSelectionList->FirstItem();
+	if (pose == NULL)
+		return;
+
+	if (!fQuickLook.IsValid()) {
+		QuickLookWindow* window = new QuickLookWindow(Window()->Frame(),
+			BMessenger(this));
+		fQuickLook = BMessenger(window);
+		// start its thread but keep it hidden: it shows itself zooming out
+		// of the icon once the content is ready
+		window->Hide();
+		window->Show();
+	}
+	fQuickLookVisible = true;
+	UpdateQuickLook();
+}
+
+
+void
+BPoseView::CloseQuickLook(bool zoomToIcon, bool quit)
+{
+	if (fQuickLook.IsValid() && (fQuickLookVisible || quit)) {
+		BMessage message(kQuickLookClose);
+		BRect frame = zoomToIcon ? _QuickLookIconFrame() : BRect();
+		if (frame.IsValid())
+			message.AddRect("frame", frame);
+		message.AddBool("quit", quit);
+		fQuickLook.SendMessage(&message);
+	}
+	fQuickLookVisible = false;
+	if (quit)
+		fQuickLook = BMessenger();
+}
+
+
+void
+BPoseView::UpdateQuickLook()
+{
+	if (!IsQuickLookOpen())
+		return;
+
+	BPose* pose = fSelectionList->FirstItem();
+	if (pose == NULL) {
+		CloseQuickLook(false);
+		return;
+	}
+
+	BMessage message(kQuickLookShow);
+	message.AddRef("refs", pose->TargetModel()->EntryRef());
+	BRect frame = _QuickLookIconFrame();
+	if (frame.IsValid())
+		message.AddRect("frame", frame);
+	fQuickLook.SendMessage(&message);
+}
 
 BPose*
 BPoseView::FindNextMatch(int32* matchingIndex, bool reverse)
@@ -7537,6 +7682,9 @@ BPoseView::SetTextWidgetToCheck(BTextWidget* widget, BTextWidget* old)
 void
 BPoseView::MouseUp(BPoint where)
 {
+	// a click may have changed the selection
+	UpdateQuickLook();
+
 	ASSERT(Window() != NULL);
 	ASSERT(Window()->CurrentMessage() != NULL);
 
@@ -8517,6 +8665,8 @@ BPoseView::ClearPoses()
 void
 BPoseView::SwitchDir(const entry_ref* newDirRef, AttributeStreamNode* node)
 {
+	CloseQuickLook(false);
+
 	ASSERT(TargetModel() != NULL);
 	if (*newDirRef == *TargetModel()->EntryRef())
 		// no change
