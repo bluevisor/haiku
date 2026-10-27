@@ -70,6 +70,7 @@ for architectureObject in [ MultiArchSubDirSetup ] {
 			PoseViewScripting.cpp
 			QueryContainerWindow.cpp
 			QueryPoseView.cpp
+			QuickLookWindow.cpp
 			RecentItems.cpp
 			RegExp.cpp
 			SelectionWindow.cpp
@@ -137,6 +138,7 @@ DoCatalogs libtracker.so :
 	PoseView.cpp
 	QueryContainerWindow.cpp
 	QueryPoseView.cpp
+	QuickLookWindow.cpp
 	RegExp.cpp
 	SelectionWindow.cpp
 	SettingsViews.cpp

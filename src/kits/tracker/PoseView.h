@@ -146,6 +146,18 @@ public:
 	virtual void Draw(BRect update_rect);
 	virtual void DrawAfterChildren(BRect update_rect);
 	virtual void KeyDown(const char*, int32);
+
+	// Quick Look (space bar)
+	void ToggleQuickLook();
+	void CloseQuickLook(bool zoomToIcon = true, bool quit = false);
+	void UpdateQuickLook();
+	bool IsQuickLookOpen() const;
+
+private:
+	void _KeyDown(const char*, int32);
+	BRect _QuickLookIconFrame();
+
+public:
 	virtual void MessageReceived(BMessage* message);
 	virtual void MakeFocus(bool = true);
 	virtual	BSize MinSize();
@@ -792,6 +804,10 @@ private:
 		// used for typeahead - should be replaced by a typeahead state
 
 	bigtime_t fLastKeyTime;
+
+	BMessenger fQuickLook;
+		// the Quick Look window; kept (hidden) between uses
+	bool fQuickLookVisible;
 	bigtime_t fLastDeskbarFrameCheckTime;
 	BRect fDeskbarFrame;
 
