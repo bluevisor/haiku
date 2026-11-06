@@ -4,6 +4,7 @@
 #include <Alert.h>
 #include <DataIO.h>
 #include <Directory.h>
+#include <File.h>
 #include <Message.h>
 #include <Url.h>
 
@@ -13,8 +14,7 @@
 #include <strings.h>
 #include <unistd.h>
 
-#include "IppContent.h"
-#include "IppURLConnection.h"
+#include "IppClient.h"
 #include "IppSetupDlg.h"
 #include "IppTransport.h"
 #include "IppDefs.h"
@@ -32,6 +32,7 @@ IppTransport::IppTransport(BMessage *msg)
 	__url[0]  = '\0';
 	__user[0] = '\0';
 	__file[0] = '\0';
+	strcpy(__format, "application/octet-stream");
 	__jobid   = 0;
 	__error   = false;
 
@@ -52,6 +53,22 @@ IppTransport::IppTransport(BMessage *msg)
 		}
 
 		dir.ReadAttr(IPP_URL,    B_STRING_TYPE, 0, __url,    sizeof(__url));
+
+		// Tell the printer what the driver produces, so that printers
+		// without format detection accept the job. An explicit
+		// "ipp:document-format" attribute on the printer wins.
+		char format[sizeof(__format)] = "";
+		char driver[B_FILE_NAME_LENGTH] = "";
+		if (dir.ReadAttr(IPP_DOCUMENT_FORMAT, B_STRING_TYPE, 0, format,
+				sizeof(format) - 1) > 0) {
+			strlcpy(__format, format, sizeof(__format));
+		} else if (dir.ReadAttr("Driver Name", B_STRING_TYPE, 0, driver,
+				sizeof(driver) - 1) > 0) {
+			if (strcmp(driver, "IPP Everywhere") == 0)
+				strcpy(__format, "image/pwg-raster");
+			else if (strcmp(driver, "PS Compatible") == 0)
+				strcpy(__format, "application/postscript");
+		}
 		dir.ReadAttr(IPP_JOB_ID, B_INT32_TYPE,  0, &__jobid, sizeof(__jobid));
 		__jobid++;
 		if (__jobid > 255) {
@@ -81,48 +98,27 @@ IppTransport::~IppTransport()
 	string error_msg;
 
 	if (!__error && __fs.good()) {
-		DBGMSG(("create IppContent\n"));
-		IppContent *request = new IppContent;
-		request->setOperationId(IPP_PRINT_JOB);
-		request->setDelimiter(IPP_OPERATION_ATTRIBUTES_TAG);
-		request->setCharset("attributes-charset", "utf-8");
-		request->setNaturalLanguage("attributes-natural-language", "en-us");
-		request->setURI("printer-uri", __url);
-		request->setMimeMediaType("document-format", "application/octet-stream");
-		request->setNameWithoutLanguage("requesting-user-name", __user);
-//		request->setNameWithoutLanguage("job-name", __file);	// optional
-		request->setDelimiter(IPP_END_OF_ATTRIBUTES_TAG);
+		__fs.close();
 
-		long fssize = __fs.tellg();
-		__fs.seekg(0, ios::beg);
-		request->setRawData(__fs, fssize);
+		IppClient::Request request(IppClient::kPrintJob, __url);
+		request.AddString(IppClient::kName, "requesting-user-name", __user);
+		request.AddString(IppClient::kName, "job-name", "Haiku");
+		request.AddString(IppClient::kMimeMediaType, "document-format",
+			__format);
 
-		BUrl url(__url, true);
-		IppURLConnection conn(url);
-		conn.setIppRequest(request);
-		conn.setRequestProperty("Connection", "close");
-
-		DBGMSG(("do connect\n"));
-
-		HTTP_RESPONSECODE response_code = conn.getResponseCode();
-		if (response_code == HTTP_OK) {
-			const char *content_type = conn.getContentType();
-			if (content_type == NULL || strncasecmp(content_type, "application/ipp", 15) == 0) {
-				const IppContent *ipp_response = conn.getIppResponse();
-				if (ipp_response->fail()) {
-					__error = true;
-					error_msg = ipp_response->getStatusMessage();
-				}
-			} else {
-				__error = true;
-				error_msg = "cannot get a IPP response.";
-			}
-		} else if (response_code != HTTP_UNKNOWN) {
+		BFile document(__file, B_READ_ONLY);
+		IppClient::Response response;
+		BString error;
+		if (document.InitCheck() != B_OK) {
 			__error = true;
-			error_msg = conn.getResponseMessage();
-		} else {
+			error_msg = "cannot read the spool file.";
+		} else if (IppClient::Send(__url, request, &document, response,
+				error) != B_OK) {
 			__error = true;
-			error_msg = "cannot connect to the IPP server.";
+			error_msg = error.String();
+		} else if (!response.Succeeded()) {
+			__error = true;
+			error_msg = response.StatusText().String();
 		}
 	}
 

@@ -7,5 +7,6 @@
 #define SPOOL_PATH	"printer_file"
 #define IPP_URL		"transport_address"
 #define IPP_JOB_ID	"_ipp/job_id"
+#define IPP_DOCUMENT_FORMAT	"ipp:document-format"
 
 #endif	//__IppDefs_H
