@@ -31,6 +31,11 @@
 
 #include <DecorInfo.h>
 
+#include "ColorThemes.h"
+
+
+class ThemeButton;
+
 
 class ColorsView : public BView {
 public:
@@ -56,13 +61,17 @@ private:
 			void				_SetColor(color_which which, rgb_color color);
 			void				_SetCurrentColor(rgb_color color);
 			void				_SetUIColors(const BMessage& colors);
-			void				_SetDarkMode(bool dark);
-			void				_UpdateDarkModeCheckBox();
+			void				_ApplyTheme(int32 theme, bool dark);
+			void				_UpdateThemeButtons();
 
 private:
 			BColorControl*		fPicker;
 
-			BCheckBox*			fDarkModeCheckBox;
+			ThemeButton*		fModeButtons[2];
+			ThemeButton*		fThemeButtons[kColorThemeCount];
+			BMessage			fThemeColors[kColorThemeCount][2];
+			int32				fShownTheme;
+			int32				fShownMode;
 			BCheckBox*			fAutoSelectCheckBox;
 			BListView*			fAttrList;
 

@@ -10,10 +10,12 @@ Application Appearance :
 	AppearanceWindow.cpp
 	Colors.cpp
 	ColorsView.cpp
+	ColorThemes.cpp
 	FakeScrollBar.cpp
 	FontSelectionView.cpp
 	FontView.cpp
 	LookAndFeelSettingsView.cpp
+	ThemeButton.cpp
 
 	: be [ TargetLibstdc++ ] [ TargetLibsupc++ ] localestub shared
 	: Appearance.rdef
@@ -24,6 +26,7 @@ DoCatalogs Appearance :
 	:
 	AntialiasingSettingsView.cpp
 	ColorsView.cpp
+	ColorThemes.cpp
 	AppearanceWindow.cpp
 	Colors.cpp
 	LookAndFeelSettingsView.cpp
