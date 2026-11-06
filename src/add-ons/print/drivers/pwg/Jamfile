@@ -1,0 +1,17 @@
+SubDir HAIKU_TOP src add-ons print drivers pwg ;
+
+SubDirHdrs [ FDirName $(HAIKU_TOP) headers libs print libprint ] ;
+
+# the IPP client is shared with the IPP transport
+SEARCH_SOURCE += [ FDirName $(HAIKU_TOP) src add-ons print transports shared ] ;
+
+AddResources IPP\ Everywhere : PWG.rdef ;
+
+Addon IPP\ Everywhere :
+	PWGEntry.cpp
+	PWG.cpp
+	PWGCap.cpp
+	IppClient.cpp
+	: be libprint.a shared localestub $(TARGET_NETAPI_LIB) $(TARGET_NETWORK_LIBS)
+		[ TargetLibstdc++ ]
+;

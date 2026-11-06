@@ -12,8 +12,7 @@
 #include <View.h>
 #include <Url.h>
 
-#include "IppContent.h"
-#include "IppURLConnection.h"
+#include "IppClient.h"
 #include "IppSetupDlg.h"
 #include "IppDefs.h"
 #include "DbgMsg.h"
@@ -103,47 +102,31 @@ void IppSetupView::AttachedToWindow()
 
 bool IppSetupView::UpdateViewData()
 {
-	string error_msg;
+	BString error_msg;
 
 	if (*url->Text()) {
-		IppContent *request = new IppContent;
-		request->setOperationId(IPP_GET_PRINTER_ATTRIBUTES);
-		request->setDelimiter(IPP_OPERATION_ATTRIBUTES_TAG);
-		request->setCharset("attributes-charset", "utf-8");
-		request->setNaturalLanguage("attributes-natural-language", "en-us");
-		request->setURI("printer-uri", url->Text());
-		request->setDelimiter(IPP_END_OF_ATTRIBUTES_TAG);
+		IppClient::Request request(IppClient::kGetPrinterAttributes,
+			url->Text());
+		request.AddString(IppClient::kKeyword, "requested-attributes",
+			"printer-state");
 
-		IppURLConnection conn(BUrl(url->Text(), true));
-		conn.setIppRequest(request);
-		conn.setRequestProperty("Connection", "close");
-
-		HTTP_RESPONSECODE response_code = conn.getResponseCode();
-		if (response_code == HTTP_OK) {
-			const char *content_type = conn.getContentType();
-			if (content_type == NULL
-				|| strncasecmp(content_type, "application/ipp", 15) == 0) {
-				const IppContent *ipp_response = conn.getIppResponse();
-				if (ipp_response->good()) {
-					dir->WriteAttr(IPP_URL, B_STRING_TYPE, 0, url->Text(),
-						strlen(url->Text()) + 1);
-					return true;
-				} else {
-					error_msg = ipp_response->getStatusMessage();
-				}
-			} else {
-				error_msg = "cannot get a IPP response.";
-			}
-		} else if (response_code != HTTP_UNKNOWN) {
-			error_msg = conn.getResponseMessage();
+		IppClient::Response response;
+		BString error;
+		if (IppClient::Send(url->Text(), request, NULL, response, error,
+				5000000LL) != B_OK) {
+			error_msg = error;
+		} else if (!response.Succeeded()) {
+			error_msg = response.StatusText();
 		} else {
-			error_msg = "cannot connect to the IPP server.";
+			dir->WriteAttr(IPP_URL, B_STRING_TYPE, 0, url->Text(),
+				strlen(url->Text()) + 1);
+			return true;
 		}
 	} else {
 		error_msg = "please input the printer URL.";
 	}
 
-	BAlert *alert = new BAlert("", error_msg.c_str(), "OK");
+	BAlert *alert = new BAlert("", error_msg.String(), "OK");
 	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
 	alert->Go();
 	return false;

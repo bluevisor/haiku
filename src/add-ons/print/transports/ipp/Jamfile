@@ -10,17 +10,12 @@ Addon IPP :
 	Ipp.cpp
 	IppSetupDlg.cpp
 	IppTransport.cpp
-	HttpURLConnection.cpp
-	IppContent.cpp
-	IppURLConnection.cpp
-	Socket.o
-	SocketStream.o
+	IppClient.o
 	DbgMsg.o
 	: shared be $(TARGET_NETAPI_LIB) $(TARGET_NETWORK_LIBS) [ TargetLibstdc++ ]
 ;
 
 ObjectReferences
-	<src!add-ons!print!transports!shared>Socket.o
-	<src!add-ons!print!transports!shared>SocketStream.o
+	<src!add-ons!print!transports!shared>IppClient.o
 	<src!add-ons!print!transports!shared>DbgMsg.o
 ;
