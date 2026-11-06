@@ -28,7 +28,20 @@ UsePrivateHeaders [ FDirName debugger value values ] ;
 UsePrivateHeaders app interface shared system ;
 UsePrivateSystemHeaders ;
 
-UseBuildFeatureHeaders libedit ;
+local libeditHeaders ;
+local libeditLibraries ;
+if [ FIsBuildFeatureEnabled libedit ] {
+	UseBuildFeatureHeaders libedit ;
+	libeditHeaders = [ BuildFeatureAttribute libedit : headers ] ;
+	libeditLibraries = [ BuildFeatureAttribute libedit : library ] ;
+} else {
+	# no libedit package (arm64): the bootstrap's
+	# scripts/container/build-libedit.sh builds a static one
+	HAIKU_LIBEDIT_DIR ?= /build/deps/libedit-arm64 ;
+	SubDirSysHdrs [ FDirName $(HAIKU_LIBEDIT_DIR) include ] ;
+	libeditLibraries = $(HAIKU_LIBEDIT_DIR)/lib/libedit.a ;
+}
+UseBuildFeatureHeaders ncurses ;
 
 LINKFLAGS += -Wl,--exclude-libs,ALL ;
 
@@ -181,7 +194,7 @@ local sources =
 
 Includes [ FGristFiles $(sources) ] :
 	[ BuildFeatureAttribute ncurses : headers ]
-	[ BuildFeatureAttribute libedit : headers ]
+	$(libeditHeaders)
 ;
 
 Application Debugger :
@@ -195,8 +208,8 @@ Application Debugger :
 	[ TargetLibstdc++ ]
 	be package tracker libbsd.so libdebugger.so
 
+	$(libeditLibraries)
 	[ BuildFeatureAttribute ncurses : library ]
-	[ BuildFeatureAttribute libedit : library ]
 
 	: Debugger.rdef
 ;

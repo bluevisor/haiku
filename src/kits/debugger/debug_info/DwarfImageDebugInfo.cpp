@@ -657,6 +657,20 @@ DwarfImageDebugInfo::CreateFrame(Image* image,
 		return B_UNSUPPORTED;
 	}
 
+	// On CPUs with a link register (arm64), the return address column is
+	// not the instruction pointer: the caller continues at the unwound value
+	// of the return address register.
+	if (previousCpuState->InstructionPointer() == 0) {
+		for (int32 i = 0; i < registerCount; i++) {
+			if (registers[i].Type() != REGISTER_TYPE_RETURN_ADDRESS)
+				continue;
+			BVariant value;
+			if (previousCpuState->GetRegisterValue(registers + i, value))
+				previousCpuState->SetInstructionPointer(value.ToUInt64());
+			break;
+		}
+	}
+
 	TRACE_CFI_ONLY(
 		TRACE_CFI("unwound registers:\n");
 		for (int32 i = 0; i < registerCount; i++) {

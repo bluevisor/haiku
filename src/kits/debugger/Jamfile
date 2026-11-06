@@ -37,6 +37,7 @@ LINKFLAGS += -Wl,--exclude-libs,ALL ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) arch ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) arch x86 ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) arch x86_64 ] ;
+SEARCH_SOURCE += [ FDirName $(SUBDIR) arch arm64 ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) controllers ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) debug_info ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) debug_info loading_state_handlers ] ;
@@ -338,15 +339,32 @@ Includes [ FGristFiles $(sources) ] :
 	<syscalls!$(TARGET_PACKAGING_ARCH)>syscall_numbers.h
 ;
 
+# The arm64 architecture disassembles with Capstone, built by the
+# bootstrap's scripts/container/build-capstone.sh.
+local arm64Objects ;
+local arm64Libraries ;
+if $(TARGET_ARCH) = arm64 {
+	HAIKU_CAPSTONE_DIR ?= /build/deps/capstone-arm64 ;
+	sources +=
+		# arch/arm64
+		ArchitectureArm64.cpp
+		CpuStateArm64.cpp
+	;
+	arm64Objects = <nogrist>Debugger_disasm_arm64.o ;
+	arm64Libraries = $(HAIKU_CAPSTONE_DIR)/lib/libcapstone.a ;
+}
+
 SharedLibrary libdebugger.so :
 	$(sources)
 	:
 	<nogrist>Debugger_demangler.o
 	<nogrist>Debugger_disasm_x86.o
 	<nogrist>Debugger_disasm_x86_64.o
+	$(arm64Objects)
 	<nogrist>Debugger_dwarf.o
 
 	libzydis.a
+	$(arm64Libraries)
 	<bin>debug_utils.a
 	shared
 
@@ -356,5 +374,8 @@ SharedLibrary libdebugger.so :
 
 HaikuSubInclude arch x86 disasm ;
 HaikuSubInclude arch x86_64 disasm ;
+if $(TARGET_ARCH) = arm64 {
+	HaikuSubInclude arch arm64 disasm ;
+}
 HaikuSubInclude demangler ;
 HaikuSubInclude dwarf ;
