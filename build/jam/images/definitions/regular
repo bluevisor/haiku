@@ -243,6 +243,7 @@ SYSTEM_ADD_ONS_PRINT += [ FFilterByBuildFeatures
 	Canon\ LIPS3\ Compatible
 	Canon\ LIPS4\ Compatible
 	Gutenprint@gutenprint
+	IPP\ Everywhere
 	PCL5\ Compatible
 	PCL6\ Compatible
 	PS\ Compatible
