@@ -5,6 +5,8 @@
 
 #include "BreakpointManager.h"
 
+#include <arch/cpu.h>
+
 #include <algorithm>
 
 #include <AutoDeleter.h>
@@ -434,6 +436,19 @@ BreakpointManager::PrepareToContinue(void* _address)
 	if (installed == NULL || !installed->breakpoint->software)
 		return;
 
+#ifdef DEBUG_SOFTWARE_BREAKPOINT_STEP_OVER
+	// There are no hardware breakpoints to swap in. Put the original
+	// instruction back for one step; the architecture's single-step trap
+	// calls FinishStepOver() to reinstall the breakpoint.
+	size_t bytesWritten;
+	if (_WriteMemory(address, installed->breakpoint->softwareData,
+			DEBUG_SOFTWARE_BREAKPOINT_SIZE, bytesWritten) == B_OK
+		&& bytesWritten == DEBUG_SOFTWARE_BREAKPOINT_SIZE) {
+		arch_step_over_software_breakpoint(address);
+	}
+	return;
+#endif
+
 	// We need to replace the software breakpoint by a hardware one, or
 	// we can't continue the thread.
 	Breakpoint* breakpoint = _GetUnusedHardwareBreakpoint(true);
@@ -450,6 +465,24 @@ BreakpointManager::PrepareToContinue(void* _address)
 
 	breakpoint->installedBreakpoint = installed;
 	installed->breakpoint = breakpoint;
+}
+
+
+void
+BreakpointManager::FinishStepOver(void* _address)
+{
+	const addr_t address = (addr_t)_address;
+
+	WriteLocker locker(fLock);
+
+	// the debugger may have removed the breakpoint in the meantime
+	InstalledBreakpoint* installed = fBreakpoints.Lookup(address);
+	if (installed == NULL || !installed->breakpoint->software)
+		return;
+
+	size_t bytesWritten;
+	_WriteMemory(address, DEBUG_SOFTWARE_BREAKPOINT,
+		DEBUG_SOFTWARE_BREAKPOINT_SIZE, bytesWritten);
 }
 
 
@@ -748,6 +781,8 @@ BreakpointManager::_WriteMemory(addr_t _address, const void* _buffer,
 
 		// copy the memory
 		error = user_memcpy(address, buffer, toWrite);
+		if (error == B_OK)
+			arch_cpu_sync_icache(address, toWrite);
 
 		// reset the area protection
 		if (protectionChanged)
