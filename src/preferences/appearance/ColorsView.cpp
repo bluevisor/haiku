@@ -21,16 +21,20 @@
 #include <Directory.h>
 #include <Entry.h>
 #include <File.h>
+#include <GridView.h>
+#include <GroupView.h>
 #include <HSL.h>
 #include <LayoutBuilder.h>
 #include <Locale.h>
 #include <Messenger.h>
 #include <Path.h>
 #include <SpaceLayoutItem.h>
+#include <StringView.h>
 
 #include "AppearanceWindow.h"
 #include "Colors.h"
 #include "ColorsView.h"
+#include "ThemeButton.h"
 
 
 #undef B_TRANSLATION_CONTEXT
@@ -41,7 +45,8 @@
 #define AUTO_ADJUST_CHANGED 'madj'
 #define UPDATE_COLOR 'upcl'
 #define ATTRIBUTE_CHOSEN 'atch'
-#define DARK_MODE_CHANGED 'drkm'
+#define MODE_CHOSEN 'mdch'
+#define THEME_CHOSEN 'thch'
 
 using BPrivate::BColorItem;
 using BPrivate::BColorListView;
@@ -56,10 +61,45 @@ ColorsView::ColorsView(const char* name)
 
 	LoadSettings();
 
-	// Switches all colors between the built-in light and dark sets
-	fDarkModeCheckBox = new BCheckBox(B_TRANSLATE("Dark mode"),
-		new BMessage(DARK_MODE_CHANGED));
-	_UpdateDarkModeCheckBox();
+	// Light and dark, and the color themes: picture buttons
+	fShownTheme = -2;
+	fShownMode = -1;
+	for (int32 dark = 0; dark < 2; dark++) {
+		BMessage* message = new BMessage(MODE_CHOSEN);
+		message->AddBool("dark", dark != 0);
+		fModeButtons[dark] = new ThemeButton(dark ? "dark" : "light",
+			dark ? B_TRANSLATE("Dark") : B_TRANSLATE("Light"), message);
+	}
+	for (int32 i = 0; i < kColorThemeCount; i++) {
+		for (int32 dark = 0; dark < 2; dark++)
+			get_theme_colors(&fThemeColors[i][dark], i, dark != 0);
+		BMessage* message = new BMessage(THEME_CHOSEN);
+		message->AddInt32("theme", i);
+		const char* name = color_theme_at(i).name;
+		fThemeButtons[i] = new ThemeButton(name, B_TRANSLATE_NOCOLLECT(name),
+			message);
+	}
+
+	BStringView* modeLabel = new BStringView("mode label",
+		B_TRANSLATE("Appearance:"));
+	BStringView* themeLabel = new BStringView("theme label",
+		B_TRANSLATE("Theme:"));
+	const BAlignment topLeft(B_ALIGN_LEFT, B_ALIGN_TOP);
+	modeLabel->SetExplicitAlignment(topLeft);
+	themeLabel->SetExplicitAlignment(topLeft);
+
+	BGroupView* modeRow = new BGroupView(B_HORIZONTAL, B_USE_DEFAULT_SPACING);
+	for (int32 dark = 0; dark < 2; dark++)
+		modeRow->GroupLayout()->AddView(fModeButtons[dark]);
+	modeRow->GroupLayout()->AddItem(BSpaceLayoutItem::CreateGlue());
+
+	BGridView* themeGrid = new BGridView(B_USE_DEFAULT_SPACING,
+		B_USE_SMALL_SPACING);
+	for (int32 i = 0; i < kColorThemeCount; i++)
+		themeGrid->GridLayout()->AddView(fThemeButtons[i], i % 3, i / 3);
+	themeGrid->GridLayout()->AddItem(BSpaceLayoutItem::CreateGlue(), 3, 0);
+
+	_UpdateThemeButtons();
 
 	fAutoSelectCheckBox = new BCheckBox(B_TRANSLATE("Automatically pick secondary colors"),
 		new BMessage(AUTO_ADJUST_CHANGED));
@@ -79,7 +119,12 @@ ColorsView::ColorsView(const char* name)
 		"picker", new BMessage(UPDATE_COLOR));
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
-		.Add(fDarkModeCheckBox)
+		.AddGrid(B_USE_DEFAULT_SPACING, B_USE_DEFAULT_SPACING)
+			.Add(modeLabel, 0, 0)
+			.Add(modeRow, 1, 0)
+			.Add(themeLabel, 0, 1)
+			.Add(themeGrid, 1, 1)
+			.End()
 		.Add(fAutoSelectCheckBox)
 		.Add(fScrollView, 10.0)
 		.AddGroup(B_HORIZONTAL, B_USE_DEFAULT_SPACING)
@@ -102,7 +147,10 @@ ColorsView::~ColorsView()
 void
 ColorsView::AttachedToWindow()
 {
-	fDarkModeCheckBox->SetTarget(this);
+	for (int32 dark = 0; dark < 2; dark++)
+		fModeButtons[dark]->SetTarget(this);
+	for (int32 i = 0; i < kColorThemeCount; i++)
+		fThemeButtons[i]->SetTarget(this);
 	fAutoSelectCheckBox->SetTarget(this);
 	fPicker->SetTarget(this);
 	fAttrList->SetTarget(this);
@@ -177,9 +225,26 @@ ColorsView::MessageReceived(BMessage* message)
 			break;
 		}
 
-		case DARK_MODE_CHANGED:
-			_SetDarkMode(fDarkModeCheckBox->Value() == B_CONTROL_ON);
+		case MODE_CHOSEN:
+		{
+			// keep the theme, switch its variant; a custom set goes back to
+			// the Haiku theme
+			bool dark = message->GetBool("dark", false);
+			bool currentDark;
+			int32 theme = match_color_theme(fCurrentColors, currentDark);
+			_ApplyTheme(theme < 0 ? 0 : theme, dark);
 			break;
+		}
+
+		case THEME_CHOSEN:
+		{
+			int32 theme = message->GetInt32("theme", 0);
+			const rgb_color panel = fCurrentColors.GetColor(
+				ui_color_name(B_PANEL_BACKGROUND_COLOR),
+				ui_color(B_PANEL_BACKGROUND_COLOR));
+			_ApplyTheme(theme, panel.IsDark());
+			break;
+		}
 
 		default:
 			BView::MessageReceived(message);
@@ -295,17 +360,15 @@ ColorsView::_SetUIColors(const BMessage& colors)
 {
 	set_ui_colors(&colors);
 	fCurrentColors = colors;
-	_UpdateDarkModeCheckBox();
+	_UpdateThemeButtons();
 }
 
 
 void
-ColorsView::_SetDarkMode(bool dark)
+ColorsView::_ApplyTheme(int32 theme, bool dark)
 {
 	BMessage colors;
-	get_system_colors(&colors, dark);
-	// the desktop color is set in Backgrounds, leave it alone
-	colors.SetColor(ui_color_name(B_DESKTOP_COLOR), ui_color(B_DESKTOP_COLOR));
+	get_theme_colors(&colors, theme, dark);
 
 	_SetUIColors(colors);
 	_UpdatePreviews(colors);
@@ -320,11 +383,34 @@ ColorsView::_SetDarkMode(bool dark)
 
 
 void
-ColorsView::_UpdateDarkModeCheckBox()
+ColorsView::_UpdateThemeButtons()
 {
-	const rgb_color panel = fCurrentColors.GetColor(
-		ui_color_name(B_PANEL_BACKGROUND_COLOR), ui_color(B_PANEL_BACKGROUND_COLOR));
-	fDarkModeCheckBox->SetValue(panel.IsDark() ? B_CONTROL_ON : B_CONTROL_OFF);
+	bool dark;
+	int32 theme = match_color_theme(fCurrentColors, dark);
+	if (theme < 0) {
+		// custom colors: no theme selected, the mode buttons show Haiku
+		const rgb_color panel = fCurrentColors.GetColor(
+			ui_color_name(B_PANEL_BACKGROUND_COLOR),
+			ui_color(B_PANEL_BACKGROUND_COLOR));
+		dark = panel.IsDark();
+	}
+	const int32 mode = dark ? 1 : 0;
+
+	if (theme != fShownTheme) {
+		const int32 previewed = theme < 0 ? 0 : theme;
+		for (int32 i = 0; i < 2; i++)
+			fModeButtons[i]->SetColors(fThemeColors[previewed][i]);
+		for (int32 i = 0; i < kColorThemeCount; i++)
+			fThemeButtons[i]->SetValue(i == theme);
+	}
+	if (theme != fShownTheme || mode != fShownMode) {
+		for (int32 i = 0; i < kColorThemeCount; i++)
+			fThemeButtons[i]->SetColors(fThemeColors[i][mode]);
+		for (int32 i = 0; i < 2; i++)
+			fModeButtons[i]->SetValue(i == mode);
+	}
+	fShownTheme = theme;
+	fShownMode = mode;
 }
 
 
@@ -357,7 +443,7 @@ ColorsView::_SetColor(color_which which, rgb_color color)
 	if (!fAutoSelectCheckBox->Value()) {
 		if (ui_color(which) != color)
 			set_ui_color(which, color);
-		_UpdateDarkModeCheckBox();
+		_UpdateThemeButtons();
 		return;
 	}
 
@@ -473,5 +559,5 @@ ColorsView::_SetColor(color_which which, rgb_color color)
 		fCurrentColors.SetColor(ui_color_name(B_FAILURE_COLOR), failure.to_rgb());
 	}
 	set_ui_colors(&fCurrentColors);
-	_UpdateDarkModeCheckBox();
+	_UpdateThemeButtons();
 }
