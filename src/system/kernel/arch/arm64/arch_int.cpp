@@ -5,6 +5,7 @@
 #include <interrupts.h>
 
 #include <arch/smp.h>
+#include <arch/user_debugger.h>
 #include <boot/kernel_args.h>
 #include <device_manager.h>
 #include <kscheduler.h>
@@ -234,6 +235,9 @@ public:
 			} else {
 				thread_at_kernel_exit_no_signals();
 			}
+			disable_interrupts();
+			arm64_update_debug_state_at_kernel_exit(frame);
+
 			if ((THREAD_FLAGS_RESTART_SYSCALL & thread_get_current_thread()->flags) != 0) {
 				atomic_and(&thread_get_current_thread()->flags, ~THREAD_FLAGS_RESTART_SYSCALL);
 				atomic_or(&thread_get_current_thread()->flags, THREAD_FLAGS_SYSCALL_RESTARTED);
@@ -259,10 +263,10 @@ do_sync_handler(iframe * frame)
 #endif
 
 	InterruptScope scope(frame);
-	debug_exception_type exceptionType;
-	uint32 signalNumber;
-	int32 signalCode;
-	uint64 signalAddress = 0;
+	debug_exception_type exceptionType = B_INVALID_OPCODE_EXCEPTION;
+	uint32 signalNumber = SIGILL;
+	int32 signalCode = ILL_ILLOPC;
+	uint64 signalAddress = frame->elr;
 
 	bool isUser = (frame->spsr & PSR_M_MASK) == PSR_M_EL0t;
 	bool isExec = false;
@@ -387,8 +391,38 @@ do_sync_handler(iframe * frame)
 			return;
 		}
 
+		case EXCP_BRK:
+			if (!isUser)
+				break;
+			if (arm64_handle_breakpoint_exception(frame))
+				return;
+			// a trap the program planted, e.g. __builtin_trap()
+			signalNumber = SIGTRAP;
+			signalCode = TRAP_BRKPT;
+			break;
+
+		case EXCP_SOFTSTP_EL0:
+			arm64_handle_single_step_exception(frame);
+			return;
+
+		case EXCP_SP_ALIGN:
+			exceptionType = B_ALIGNMENT_EXCEPTION;
+			signalNumber = SIGBUS;
+			signalCode = BUS_ADRALN;
+			signalAddress = frame->sp;
+			break;
+
+		case EXCP_TRAP_FP:
+			exceptionType = B_FLOATING_POINT_EXCEPTION;
+			signalNumber = SIGFPE;
+			signalCode = FPE_FLTINV;
+			break;
+
 		default:
-			panic("unhandled exception: %" B_PRIu64, ESR_ELx_EXCEPTION(frame->esr));
+			// undefined instructions (EXCP_UNKNOWN), illegal execution state,
+			// trapped system register accesses, ...: SIGILL for userland,
+			// a panic below for the kernel
+			break;
 	}
 
 	if (isUser) {

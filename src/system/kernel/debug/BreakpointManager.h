@@ -37,6 +37,7 @@ public:
 									size_t size, size_t& bytesWritten);
 
 			void				PrepareToContinue(void* address);
+			void				FinishStepOver(void* address);
 
 private:
 			struct InstalledBreakpoint;

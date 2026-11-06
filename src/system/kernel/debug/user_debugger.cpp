@@ -817,6 +817,24 @@ thread_hit_debug_event(debug_debugger_message event, const void *message,
 }
 
 
+/*!	Puts back a software breakpoint the current thread has just stepped
+	over (DEBUG_SOFTWARE_BREAKPOINT_STEP_OVER architectures).
+*/
+void
+user_debug_finish_breakpoint_step_over(void* address)
+{
+	Team* team = thread_get_current_thread()->team;
+	ConditionVariable debugChangeCondition;
+	debugChangeCondition.Init(team, "debug change condition");
+	prepare_debugger_change(team, debugChangeCondition);
+
+	if (team->debug_info.breakpoint_manager != NULL)
+		team->debug_info.breakpoint_manager->FinishStepOver(address);
+
+	finish_debugger_change(team);
+}
+
+
 static status_t
 thread_hit_serious_debug_event(debug_debugger_message event,
 	const void *message, int32 messageSize)
