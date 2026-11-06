@@ -43,12 +43,20 @@ CliStackTraceCommand::Execute(int argc, const char* const* argv,
 		return;
 	}
 
-	// get its stack trace
+	// get its stack trace. The job that computes it locks the team, so don't
+	// hold the lock while waiting for it.
+	BReference<Thread> threadReference(thread);
 	StackTrace* stackTrace = thread->GetStackTrace();
 	while (stackTrace == NULL) {
+		teamLocker.Unlock();
 		context.WaitForEvent(CliContext::MSG_THREAD_STACK_TRACE_CHANGED);
 		if (context.IsTerminating())
 			return;
+		teamLocker.Lock();
+		if (thread->State() != THREAD_STATE_STOPPED) {
+			printf("Current thread is not stopped. Can't get stack trace.\n");
+			return;
+		}
 		stackTrace = thread->GetStackTrace();
 	}
 	BReference<StackTrace> stackTraceReference(stackTrace);
