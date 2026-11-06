@@ -129,7 +129,7 @@ SYSTEM_APPS = [ FFilterByBuildFeatures
 	AboutSystem
 	BootManager@x86,x86_64
 	CharacterMap
-	Debugger@libedit
+	Debugger
 	DeskCalc
 	Devices
 	DiskProbe
