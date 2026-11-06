@@ -11,6 +11,10 @@ struct arm64_debug_cpu_state {
 	unsigned long sp;
 	unsigned long elr;
 	unsigned int  spsr;
+	unsigned int  fpsr;
+	unsigned int  fpcr;
+	unsigned int  _reserved;
+	unsigned long fp_q[32 * 2];	// v0-v31, low and high half each
 } __attribute__((aligned(16)));
 
 #endif	// _ARCH_ARM_DEBUGGER_H

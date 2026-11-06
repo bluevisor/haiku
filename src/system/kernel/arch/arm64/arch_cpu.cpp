@@ -94,6 +94,12 @@ arch_cpu_init_percpu(kernel_args *args, int curr_cpu)
 
 	WRITE_SPECIALREG(TCR_EL1, tcr);
 
+	// Self-hosted debug for the user debugger: the OS lock is set at reset
+	// and blocks software step exceptions; start with stepping off.
+	WRITE_SPECIALREG(OSLAR_EL1, 0);
+	WRITE_SPECIALREG(MDSCR_EL1, 0);
+	asm volatile("isb" ::: "memory");
+
 	gCPU[curr_cpu].arch.mpidr = READ_SPECIALREG(MPIDR_EL1);
 	gCPU[curr_cpu].arch.midr = READ_SPECIALREG(MIDR_EL1);
 
@@ -150,7 +156,7 @@ arch_cpu_sync_icache(void *address, size_t len)
 	uint64_t ctr_el0 = 0;
 	asm volatile ("mrs\t%0, ctr_el0":"=r" (ctr_el0));
 
-	uint64_t icache_line_size = 4 << (ctr_el0 << 0xF);
+	uint64_t icache_line_size = 4 << (ctr_el0 & 0xF);
 	uint64_t dcache_line_size = 4 << ((ctr_el0 >> 16) & 0xF);
 	uint64_t addr = (uint64_t)address;
 	uint64_t end = addr + len;

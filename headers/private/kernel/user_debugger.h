@@ -273,6 +273,7 @@ void user_debug_image_deleted(const image_info *imageInfo);
 void user_debug_breakpoint_hit(bool software);
 void user_debug_watchpoint_hit();
 void user_debug_single_stepped();
+void user_debug_finish_breakpoint_step_over(void* address);
 
 void user_debug_thread_unscheduled(Thread* thread);
 void user_debug_thread_scheduled(Thread* thread);
