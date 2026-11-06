@@ -1,0 +1,19 @@
+SubDir HAIKU_TOP src kits debugger arch arm64 disasm ;
+
+UsePrivateHeaders shared ;
+
+UsePrivateHeaders [ FDirName debugger arch ] ;
+UsePrivateHeaders [ FDirName debugger types ] ;
+
+# Capstone's AArch64 disassembler, built by the bootstrap's
+# scripts/container/build-capstone.sh
+HAIKU_CAPSTONE_DIR ?= /build/deps/capstone-arm64 ;
+SubDirSysHdrs [ FDirName $(HAIKU_CAPSTONE_DIR) include ] ;
+
+SubDirHdrs [ FDirName $(SUBDIR) $(DOTDOT) ] ;
+SubDirHdrs [ FDirName $(SUBDIR) $(DOTDOT) $(DOTDOT) ] ;
+
+MergeObject Debugger_disasm_arm64.o
+	:
+	DisassemblerArm64.cpp
+;
