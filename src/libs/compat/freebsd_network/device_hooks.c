@@ -368,8 +368,40 @@ compat_control(void *cookie, uint32 op, void *arg, size_t length)
 			return B_OK;
 		}
 
-		case SIOCSIFFLAGS:
 		case SIOCSIFMEDIA:
+		{
+			/*
+			 * Haiku's SIOCGIFMEDIA reports only the active media (the
+			 * stack's device->media), never FreeBSD's "current" (the
+			 * configured) one. A read-modify-write such as
+			 * wpa_supplicant's therefore hands back the active subtype
+			 * and mode, which would pin a Wi-Fi interface to the mode of
+			 * the channel it happened to be on (2.4 GHz only, or 5 GHz
+			 * only) and its current rate. An active value written back
+			 * means "unchanged": keep the configured subtype and mode.
+			 */
+			struct ifreq request;
+			struct ifmediareq mediareq;
+
+			memcpy(&request, arg, sizeof(request));
+			IFF_LOCKGIANT(ifp);
+			memset(&mediareq, 0, sizeof(mediareq));
+			if (IFM_TYPE(request.ifr_media) == IFM_IEEE80211
+				&& ifp->if_ioctl(ifp, SIOCGIFMEDIA, (caddr_t)&mediareq) == 0
+				&& IFM_SUBTYPE(request.ifr_media)
+					== IFM_SUBTYPE(mediareq.ifm_active)
+				&& IFM_MODE(request.ifr_media)
+					== IFM_MODE(mediareq.ifm_active)) {
+				request.ifr_media = (request.ifr_media
+						& ~(IFM_TMASK | IFM_MMASK))
+					| (mediareq.ifm_current & (IFM_TMASK | IFM_MMASK));
+			}
+			status = ifp->if_ioctl(ifp, SIOCSIFMEDIA, (caddr_t)&request);
+			IFF_UNLOCKGIANT(ifp);
+			return status;
+		}
+
+		case SIOCSIFFLAGS:
 		case SIOCSIFMTU:
 		{
 			IFF_LOCKGIANT(ifp);
