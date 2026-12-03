@@ -38,6 +38,12 @@ for ARCH in x86_64 arm64; do
 	D=site/$ARCH
 	mkdir -p "$D/packages"
 	gh release download "$TAG" -R "$REPO" -D "$D/packages" -p "*-$ARCH.hpkg"
+	# GitHub stores "~" in asset names as "."; pkgman asks for the real
+	# file name (<name>-<version>-<arch>.hpkg), so put the "~" back
+	for f in "$D"/packages/*.hpkg; do
+		g=$(echo "$f" | sed 's/-r1\.\(alpha\|beta\)/-r1~\1/')
+		[ "$f" = "$g" ] || mv "$f" "$g"
+	done
 	cat > "$D/repo.info" <<INFO
 name Bluevisor
 vendor "Haiku Project"

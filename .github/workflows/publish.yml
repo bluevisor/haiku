@@ -1,11 +1,8 @@
 name: Publish package repositories
 
-# Rebuilds the pkgman repositories on GitHub Pages after each x86_64 build,
-# or by hand after an arm64 upload.
+# Rebuilds the pkgman repositories on GitHub Pages. "Build x86_64" starts it
+# when it is done; run it by hand after an arm64 upload.
 on:
-  workflow_run:
-    workflows: ["Build x86_64"]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +14,6 @@ concurrency: pages
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
