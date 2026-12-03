@@ -174,26 +174,15 @@ ieee80211_check_rxseq_amsdu_more(const struct ieee80211_rx_stats *rxs)
  * HT stations without WME or where the TID is not doing AMPDU-RX
  * are checked like non-HT stations.
  *
- * The routine only eliminates packets whose sequence/fragment
- * match or are less than the last seen sequence/fragment number
- * AND are retransmits. It doesn't try to eliminate out of order packets.
- *
- * Since all frames after sequence number 4095 will be less than 4095
- * (as the seqnum wraps), handle that special case so packets aren't
- * incorrectly dropped - ie, if the next packet is sequence number 0
- * but a retransmit since the initial packet didn't make it.
- *
- * XXX TODO: handle sequence number space wrapping with dropped frames;
- * especially in high interference conditions under high traffic load
- * The RX AMPDU reorder code also needs it.
- *
- * XXX TODO: update for 802.11-2012 9.3.2.10 Duplicate Detection and Recovery.
+ * The routine only eliminates retransmits whose sequence/fragment
+ * number matches the last seen one (802.11-2012 9.3.2.10 Duplicate
+ * Detection and Recovery). It doesn't try to eliminate out of order
+ * packets.
  */
 static __inline int
 ieee80211_check_rxseq(struct ieee80211_node *ni, struct ieee80211_frame *wh,
     uint8_t *bssid, const struct ieee80211_rx_stats *rxs)
 {
-#define	SEQ_LEQ(a,b)	((int)((a)-(b)) <= 0)
 #define	SEQ_EQ(a,b)	((int)((a)-(b)) == 0)
 #define	SEQNO(a)	((a) >> IEEE80211_SEQ_SEQ_SHIFT)
 #define	FRAGNO(a)	((a) & IEEE80211_SEQ_FRAG_MASK)
@@ -236,38 +225,18 @@ ieee80211_check_rxseq(struct ieee80211_node *ni, struct ieee80211_frame *wh,
 			goto ok;
 	}
 
-	/*	
-	 * Otherwise, retries for packets below or equal to the last
-	 * seen sequence number should be dropped.
-	 */
-
 	/*
-	 * Treat frame seqnum 4095 as special due to boundary
-	 * wrapping conditions.
-	 */
-	if (SEQNO(ni->ni_rxseqs[tid]) == 4095) {
-		/*
-		 * Drop retransmits on seqnum 4095/current fragment for itself.
-		 */
-		if (SEQ_EQ(rxseq, ni->ni_rxseqs[tid]) &&
-		    (wh->i_fc[1] & IEEE80211_FC1_RETRY))
-			goto fail;
-		/*
-		 * Treat any subsequent frame as fine if the last seen frame
-		 * is 4095 and it's not a retransmit for the same sequence
-		 * number. However, this doesn't capture incorrectly ordered
-	 	 * fragments w/ sequence number 4095. It shouldn't be seen
-		 * in practice, but see the comment above for further info.
-		 */
-		goto ok;
-	}
-
-	/*
-	 * At this point we assume that retransmitted seq/frag numbers below
-	 * the current can simply be eliminated.
+	 * Otherwise a frame is a duplicate only if it is a retransmission of
+	 * the very frame seen last: same sequence and fragment number
+	 * (802.11-2012 9.3.2.10, and what Linux does). Dropping every retry
+	 * at or below the last number, as before, ignored the wrap at 4096,
+	 * and the last number can come from another access point (the node
+	 * is reused while joining), so about half of all retransmissions
+	 * were dropped. When the reply to an authentication or association
+	 * request only arrived as a retransmission, the join timed out.
 	 */
 	if ((wh->i_fc[1] & IEEE80211_FC1_RETRY) &&
-	    SEQ_LEQ(rxseq, ni->ni_rxseqs[tid]))
+	    SEQ_EQ(rxseq, ni->ni_rxseqs[tid]))
 		goto fail;
 
 ok:
@@ -298,7 +267,6 @@ fail:
 	IEEE80211_NODE_STAT(ni, rx_dup);
 
 	return 0;
-#undef	SEQ_LEQ
 #undef	SEQ_EQ
 #undef	SEQNO
 #undef	FRAGNO
