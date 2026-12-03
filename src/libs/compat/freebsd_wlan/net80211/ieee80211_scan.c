@@ -679,6 +679,17 @@ ieee80211_scan_flush(struct ieee80211vap *vap)
 	if (ss->ss_ops != NULL && ss->ss_vap == vap) {
 		IEEE80211_DPRINTF(vap, IEEE80211_MSG_SCAN, "%s\n",  __func__);
 		ss->ss_ops->scan_flush(ss);
+#ifdef __HAIKU__
+		/*
+		 * An emptied cache is not a fresh one. Leaving a network
+		 * flushes it (the vap goes to INIT), and with the time of the
+		 * last scan left alone, ieee80211_check_scan() took the empty
+		 * cache as current for the next iv_scanvalid (60 s): a scan
+		 * requested then was answered with "scan done" at once and
+		 * never ran, so no network could be found until then.
+		 */
+		vap->iv_ic->ic_lastscan = ticks - vap->iv_scanvalid - 1;
+#endif
 	}
 }
 
