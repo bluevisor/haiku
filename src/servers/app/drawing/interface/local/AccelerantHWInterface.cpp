@@ -1219,7 +1219,11 @@ AccelerantHWInterface::SetCursor(ServerCursor* cursor)
 
 	bool cursorSet = false;
 
-	if (fAccSetCursorBitmap != NULL) {
+	// A dragged bitmap is drawn together with the cursor, which only the
+	// software cursor does.
+	bool dragging = fDragBitmap.IsSet();
+
+	if (fAccSetCursorBitmap != NULL && !dragging) {
 		// Bitmap cursor
 		// TODO are x and y switched for this, too?
 		uint16 xHotSpot = (uint16)cursor->GetHotSpot().x;
@@ -1234,7 +1238,8 @@ AccelerantHWInterface::SetCursor(ServerCursor* cursor)
 			cursor->Bits()) == B_OK;
 	}
 
-	if (!cursorSet && cursor->CursorData() != NULL && fAccSetCursorShape != NULL) {
+	if (!cursorSet && !dragging && cursor->CursorData() != NULL
+		&& fAccSetCursorShape != NULL) {
 		// BeOS BCursor, 16x16 monochrome
 		uint8 size = cursor->CursorData()[0];
 		// CursorData()[1] is color depth (always monochrome)
@@ -1312,6 +1317,30 @@ AccelerantHWInterface::SetCursorVisible(bool visible)
 			fHardwareCursorEnabled = false;
 
 		UnlockExclusiveAccess();
+	}
+}
+
+
+void
+AccelerantHWInterface::SetDragBitmap(const ServerBitmap* bitmap,
+	const BPoint& offsetFromCursor)
+{
+	// The hardware cursor shows the cursor alone: for as long as a bitmap
+	// is dragged along with it, the software cursor takes over.
+	if (bitmap != NULL && fHardwareCursorEnabled && LockExclusiveAccess()) {
+		if (fAccShowCursor != NULL)
+			fAccShowCursor(false);
+		fHardwareCursorEnabled = false;
+		UnlockExclusiveAccess();
+	}
+
+	HWInterface::SetDragBitmap(bitmap, offsetFromCursor);
+
+	if (bitmap == NULL && !fHardwareCursorEnabled
+		&& (fAccSetCursorBitmap != NULL || fAccSetCursorShape != NULL)) {
+		ServerCursorReference cursor = Cursor();
+		if (cursor.IsSet())
+			SetCursor(cursor.Get());
 	}
 }
 
