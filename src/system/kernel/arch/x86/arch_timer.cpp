@@ -618,6 +618,15 @@ x86_init_tsc(kernel_args* args)
 	if (conversionFactor == 0)
 		calculate_cpu_conversion_factor(args, 2, &conversionFactor);
 
+	if (gCPUClockSpeed == 0 && conversionFactor != 0) {
+		// The TSC frequency came from CPUID or an MSR, and nothing told us
+		// the CPU's base frequency (Atom-class CPUs such as Gemini Lake
+		// report a crystal clock in CPUID leaf 0x15, but zeros in the
+		// frequency leaf 0x16). The TSC ticks at the base frequency on
+		// these, so report that instead of 0 MHz.
+		gCPUClockSpeed = (uint64(1000000) << 32) / conversionFactor;
+	}
+
 	gSystemTimeConversionFactor = conversionFactor;
 
 	uint64 conversionFactorNsecs = (uint64)conversionFactor * 1000;
