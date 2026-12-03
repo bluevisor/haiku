@@ -13,6 +13,9 @@
 # The Haiku (base) version. For development builds the revision will be
 # attached.
 HAIKU_VERSION = r1~beta6 ;
+# Revision of the haiku* packages this build makes (the "-1" in
+# r1~beta6_hrev12345-1). Raise it to rank a local build above the stock one.
+HAIKU_PACKAGE_REVISION ?= 1 ;
 
 
 #pragma mark - container settings
