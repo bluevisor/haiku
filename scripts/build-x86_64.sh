@@ -28,9 +28,19 @@ else
 		--cross-tools-source "$TOP/buildtools" --build-cross-tools x86_64 $J
 fi
 
-# a fresh tree has no build/haiku-revision; jam writes it from HAIKU_REVISION
+# a fresh tree has no build/haiku-revision; jam writes it from HAIKU_REVISION.
+# HAIKU_BUILD_FEATURE_SSL: Haiku turns OpenSSL on only when an image adds the
+# openssl3 package; built on their own, the packages get a network kit with
+# no HTTPS (pkgman fails "Operation not supported").
 jam -q $J -sHAIKU_REVISION=hrev$N -sHAIKU_PACKAGE_REVISION=$REV \
+	-sHAIKU_BUILD_FEATURE_SSL=1 \
 	haiku.hpkg haiku_devel.hpkg haiku_datatranslators.hpkg
+
+NETAPI=$(find objects/haiku/x86_64 -name libbnetapi.so -type f | head -1)
+if ! readelf -d "$NETAPI" | grep -q 'libssl\.so'; then
+	echo "error: $NETAPI is built without OpenSSL" >&2
+	exit 1
+fi
 
 mkdir -p "$TOP/out"
 for p in haiku haiku_devel haiku_datatranslators; do
