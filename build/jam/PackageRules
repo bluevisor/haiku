@@ -139,7 +139,7 @@ actions PreprocessPackageOrRepositoryInfo1
 	revision=`cat $(2[2]) | sed 's/[+-]/_/g'`
 	version=$(HAIKU_VERSION)_${revision}
 	sed $(HAIKU_SED_REPLACEMENTS) \
-			-e s,%HAIKU_VERSION%,${version}-1, \
+			-e s,%HAIKU_VERSION%,${version}-$(HAIKU_PACKAGE_REVISION), \
 			-e s,%HAIKU_VERSION_NO_REVISION%,${version}, $(2[1]) \
 		$(PREPROCESSOR) > $(1)
 }
