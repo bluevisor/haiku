@@ -8,6 +8,11 @@
 #     boot script that swapped the menu into the Deskbar (wifi-menu-fix)
 #   - RTL8821CU: the stand-alone realtekwifi8821c driver and its firmware in
 #     /boot/system/non-packaged (the system realtekwifi drives the chip now)
+#   - Natural scrolling: the natural_scroll package (an input_server filter and
+#     a patched Input preflet) and the line in /boot/system/settings/packages
+#     that hid the system's Input preflet. The system input_server reverses the
+#     wheel itself now; with both active the wheel is reversed twice, so
+#     "Natural scrolling" looks like it does nothing.
 # Prints what it removed. Takes effect after a reboot.
 set -e
 NP=$HOME/config/non-packaged
@@ -52,5 +57,26 @@ if has $SYS/add-ons/kernel/drivers/bin/realtekwifi rtwn-rtl8821cufw \
 	done
 else
 	echo "keeping the stand-alone RTL8821CU driver: the system realtekwifi lacks it"
+fi
+if has $SYS/servers/input_server natural_scrolling; then
+	if ls $SYS/packages/natural_scroll-*.hpkg >/dev/null 2>&1; then
+		pkgman uninstall -y natural_scroll >/dev/null 2>&1 && echo "uninstalled the natural_scroll package"
+	fi
+	f=$HOME/config/settings/NaturalScroll
+	[ -e "$f" ] && rm -f "$f" && echo "removed $f"
+	# The package's installer blocked the system Input preflet in favor of its
+	# own. Until the reboot there is no Input preflet at all.
+	P=$SYS/settings/packages
+	if grep -q "preferences/Input" $P 2>/dev/null; then
+		grep -v "preferences/Input" $P > $P.new
+		if grep -v "[{}]" $P.new | grep -q "[^[:space:]]"; then
+			mv $P.new $P
+		else
+			rm -f $P.new $P
+		fi
+		echo "unblocked the system Input preflet in $P"
+	fi
+else
+	echo "keeping the natural_scroll package: the system input_server has no natural scrolling"
 fi
 sync
