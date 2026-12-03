@@ -6,6 +6,8 @@
 #     (~/config/non-packaged/apps/TrackerQuickLook, ~/config/settings/launch/tracker-quicklook)
 #   - Wi-Fi menu: the non-packaged NetworkStatus and Network preflet and the
 #     boot script that swapped the menu into the Deskbar (wifi-menu-fix)
+#   - RTL8821CU: the stand-alone realtekwifi8821c driver and its firmware in
+#     /boot/system/non-packaged (the system realtekwifi drives the chip now)
 # Prints what it removed. Takes effect after a reboot.
 set -e
 NP=$HOME/config/non-packaged
@@ -33,5 +35,17 @@ if has $SYS/apps/NetworkStatus MergeAccessPoints; then
 	setmime -set application/x-vnd.Haiku-NetworkStatus -preferredApp $SYS/apps/NetworkStatus >/dev/null 2>&1 || true
 else
 	echo "keeping the Wi-Fi menu stopgap: the system NetworkStatus has no merge"
+fi
+SNP=/boot/system/non-packaged
+if has $SYS/add-ons/kernel/drivers/bin/realtekwifi rtwn-rtl8821cufw \
+		&& [ -f $SYS/data/firmware/realtekwifi/rtwn-rtl8821cufw.ucode ]; then
+	for f in $SNP/add-ons/kernel/drivers/dev/net/realtekwifi8821c \
+			$SNP/add-ons/kernel/drivers/bin/realtekwifi8821c \
+			$SNP/data/firmware/realtekwifi/rtwn-rtl8821cufw.ucode; do
+		[ -e "$f" ] || [ -L "$f" ] || continue
+		rm -f "$f" && echo "removed $f"
+	done
+else
+	echo "keeping the stand-alone RTL8821CU driver: the system realtekwifi lacks it"
 fi
 sync
