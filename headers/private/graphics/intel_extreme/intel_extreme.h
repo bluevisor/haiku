@@ -1168,6 +1168,28 @@ struct intel_brightness_legacy {
 #define PIPE_DDI_MODE_DVI				1
 #define PIPE_DDI_MODE_DP_SST			2
 #define PIPE_DDI_MODE_DP_MST			3
+
+// Display audio (Haswell and later): what the HD Audio codec of the graphics
+// device gets told about the monitor, one set of registers per transcoder
+#define HSW_AUD_CFG_A					(0x5000 | REGS_NORTH_PIPE_AND_PORT)
+#define HSW_AUD_CFG_N_VALUE_INDEX		(1 << 29)
+#define HSW_AUD_CFG_N_PROG_ENABLE		(1 << 28)
+#define HSW_AUD_CFG_PIXEL_CLOCK_SHIFT	16
+#define HSW_AUD_CFG_PIXEL_CLOCK_MASK	(0xf << HSW_AUD_CFG_PIXEL_CLOCK_SHIFT)
+#define HSW_AUD_M_CTS_ENABLE_A			(0x5028 | REGS_NORTH_PIPE_AND_PORT)
+#define HSW_AUD_M_CTS_M_VALUE_INDEX		(1 << 21)
+#define HSW_AUD_M_CTS_M_PROG_ENABLE		(1 << 20)
+#define HSW_AUD_EDID_DATA_A				(0x5050 | REGS_NORTH_PIPE_AND_PORT)
+#define HSW_AUD_DIP_ELD_CTRL_A			(0x50b4 | REGS_NORTH_PIPE_AND_PORT)
+#define HSW_AUD_ELD_ADDRESS_MASK		(0x1f << 5)
+#define HSW_AUD_TRANSCODER_OFFSET		0x100
+#define HSW_AUD_PIN_ELD_CP_VLD			(0x50c0 | REGS_NORTH_PIPE_AND_PORT)
+#define HSW_AUD_ELD_VALID(transcoder)		(1 << ((transcoder) * 4))
+#define HSW_AUD_OUTPUT_ENABLE(transcoder)	(1 << ((transcoder) * 4 + 2))
+#define HSW_AUD_ELD_BUFFER_SIZE			84
+// Gemini Lake, Ice Lake and later
+#define AUD_PIN_BUF_CTL					(0x8414 | REGS_NORTH_SHARED)
+#define AUD_PIN_BUF_ENABLE				(1 << 31)
 #define PIPE_DDI_COLOR_SHIFT			20
 #define PIPE_DDI_BPC(x)					((x) << PIPE_DDI_COLOR_SHIFT)
 #define PIPE_DDI_BPC_MASK				(7 << PIPE_DDI_COLOR_SHIFT)

@@ -2602,6 +2602,144 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 	return B_OK;
 }
 
+/*!	Turns on sound for an HDMI monitor on this port.
+
+	The graphics device has an HD Audio codec of its own (driver: hda). It
+	only reports a monitor, and only gets its samples sent along with the
+	picture, once the display side says so: output enabled, a description of
+	what the monitor plays (the ELD), and the pixel clock, from which the
+	hardware works out the audio clock.
+*/
+void
+DigitalDisplayInterface::_EnableAudio(const display_timing& timing)
+{
+	if (gInfo->shared_info->device_type.Generation() < 9 || fPipe == NULL
+		|| fPipe->Index() < INTEL_PIPE_A || fPipe->Index() > INTEL_PIPE_C)
+		return;
+
+	uint32 transcoder = fPipe->Index() - INTEL_PIPE_A;
+	uint32 mode = (read32(PIPE_DDI_FUNC_CTL_A + transcoder * 0x1000)
+		& PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT;
+	if (mode != PIPE_DDI_MODE_HDMI) {
+		// DVI has no sound; DisplayPort needs its own clock setup
+		return;
+	}
+
+	uint32 offset = transcoder * HSW_AUD_TRANSCODER_OFFSET;
+
+	// The ELD. We describe what every HDMI monitor with sound has to accept
+	// ("basic audio": 16 bit stereo PCM at 32, 44.1 and 48 kHz) rather than
+	// what this one lists in its EDID extension block, which isn't read.
+	uint8 eld[HSW_AUD_ELD_BUFFER_SIZE];
+	memset(eld, 0, sizeof(eld));
+
+	const edid1_info* edid = NULL;
+	if (HasEDID())
+		edid = &fEDIDInfo;
+	else if (gInfo->shared_info->has_vesa_edid_info)
+		edid = &gInfo->shared_info->vesa_edid_info;
+
+	uint32 nameLength = 0;
+	if (edid != NULL) {
+		// vendor and product as in the EDID
+		const char* vendor = edid->vendor.manufacturer;
+		uint16 vendorCode = ((vendor[0] - '@') & 0x1f) << 10
+			| ((vendor[1] - '@') & 0x1f) << 5 | ((vendor[2] - '@') & 0x1f);
+		eld[16] = vendorCode >> 8;
+		eld[17] = vendorCode & 0xff;
+		eld[18] = edid->vendor.prod_id & 0xff;
+		eld[19] = edid->vendor.prod_id >> 8;
+
+		for (int i = 0; i < EDID1_NUM_DETAILED_MONITOR_DESC; i++) {
+			const edid1_detailed_monitor& monitor = edid->detailed_monitor[i];
+			if (monitor.monitor_desc_type != EDID1_MONITOR_NAME)
+				continue;
+
+			const char* name = monitor.data.monitor_name;
+			while (nameLength < EDID1_EXTRA_STRING_LEN
+				&& name[nameLength] != '\0' && name[nameLength] != '\n') {
+				eld[20 + nameLength] = name[nameLength];
+				nameLength++;
+			}
+			break;
+		}
+	}
+
+	const uint32 kDescriptorCount = 1;
+	eld[0] = 2 << 3;
+		// ELD version 2
+	eld[4] = 3 << 5 | nameLength;
+		// CEA-861 revision of the extension block, monitor name length
+	eld[5] = kDescriptorCount << 4;
+		// audio descriptors; connection type 0: HDMI
+	eld[7] = 0x01;
+		// speakers: front left and right
+	uint8* descriptor = &eld[20 + nameLength];
+	descriptor[0] = 1 << 3 | (2 - 1);
+		// linear PCM, 2 channels
+	descriptor[1] = 0x07;
+		// 32, 44.1 and 48 kHz
+	descriptor[2] = 0x01;
+		// 16 bit
+	uint32 baselineLength = (16 + nameLength + 3 * kDescriptorCount + 3) / 4;
+	eld[2] = baselineLength;
+		// in 32 bit words, after this header
+	uint32 eldWords = 1 + baselineLength;
+
+	const char* identifier = gInfo->shared_info->device_identifier;
+	if (gInfo->shared_info->device_type.Generation() >= 11
+		|| strncmp(identifier, "GeminiLake", 10) == 0) {
+		// the codec's pins are otherwise cut off from the display
+		write32(AUD_PIN_BUF_CTL, read32(AUD_PIN_BUF_CTL) | AUD_PIN_BUF_ENABLE);
+	}
+
+	// Enable the output with the ELD invalid, write the ELD, mark it valid:
+	// the codec then tells its driver that a monitor arrived.
+	uint32 state = read32(HSW_AUD_PIN_ELD_CP_VLD);
+	state |= HSW_AUD_OUTPUT_ENABLE(transcoder);
+	state &= ~HSW_AUD_ELD_VALID(transcoder);
+	write32(HSW_AUD_PIN_ELD_CP_VLD, state);
+
+	write32(HSW_AUD_DIP_ELD_CTRL_A + offset,
+		read32(HSW_AUD_DIP_ELD_CTRL_A + offset) & ~HSW_AUD_ELD_ADDRESS_MASK);
+	for (uint32 i = 0; i < eldWords; i++) {
+		write32(HSW_AUD_EDID_DATA_A + offset, eld[i * 4] | eld[i * 4 + 1] << 8
+			| eld[i * 4 + 2] << 16 | eld[i * 4 + 3] << 24);
+	}
+
+	write32(HSW_AUD_PIN_ELD_CP_VLD, state | HSW_AUD_ELD_VALID(transcoder));
+
+	// The audio clock is derived from the pixel clock, which the hardware
+	// has to be told: one of a fixed list of rates (25.2 MHz when it is none
+	// of them). N and CTS are left for the hardware to work out.
+	static const uint32 kPixelClocks[] = {
+		25175, 25200, 27000, 27027, 54000, 54054, 74176, 74250,
+		148352, 148500, 296703, 297000, 593407, 594000
+	};
+	uint32 clockIndex = 1;
+	for (uint32 i = 0; i < B_COUNT_OF(kPixelClocks); i++) {
+		if (abs((int32)timing.pixel_clock - (int32)kPixelClocks[i]) <= 5) {
+			clockIndex = i;
+			break;
+		}
+	}
+
+	uint32 config = read32(HSW_AUD_CFG_A + offset);
+	config &= ~(HSW_AUD_CFG_N_VALUE_INDEX | HSW_AUD_CFG_N_PROG_ENABLE
+		| HSW_AUD_CFG_PIXEL_CLOCK_MASK);
+	config |= clockIndex << HSW_AUD_CFG_PIXEL_CLOCK_SHIFT;
+	write32(HSW_AUD_CFG_A + offset, config);
+
+	write32(HSW_AUD_M_CTS_ENABLE_A + offset,
+		read32(HSW_AUD_M_CTS_ENABLE_A + offset)
+			& ~(HSW_AUD_M_CTS_M_VALUE_INDEX | HSW_AUD_M_CTS_M_PROG_ENABLE));
+
+	TRACE("%s: %s: HDMI audio enabled on transcoder %" B_PRIu32
+		", pixel clock %" B_PRIu32 " kHz\n", __func__, PortName(), transcoder,
+		timing.pixel_clock);
+}
+
+
 status_t
 DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
@@ -2760,6 +2898,7 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 	// Program target display mode
 	fPipe->ConfigureTimings(target, !needsScaling);
 	_SetPortLinkGen8(hardwareTarget, pllSel);
+	_EnableAudio(hardwareTarget);
 
 	// Set fCurrentMode to our set display mode
 	memcpy(&fCurrentMode, target, sizeof(display_mode));
