@@ -10,8 +10,8 @@ on:
         description: "Stack tag, e.g. bv-hrev60531"
         required: true
       revision:
-        description: "Package revision (above the stock -1)"
-        default: "2"
+        description: "Package revision (empty: one above what the release holds, at least 2)"
+        default: ""
 
 permissions:
   contents: write
@@ -53,8 +53,26 @@ jobs:
         with:
           path: haiku/generated.x86_64/cross-tools-x86_64
           key: cross-tools-x86_64-${{ steps.buildtools.outputs.sha }}
+      - name: Pick the package revision
+        id: rev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # A rebuild of the same tag must get a higher revision, or pkgman
+          # sees nothing new on a machine that has the previous build.
+          REV="${{ inputs.revision }}"
+          if [ -z "$REV" ]; then
+            last=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
+                -q '.assets[].name' 2>/dev/null \
+              | sed -n 's/^haiku-r1[.~][a-z0-9]*_hrev[0-9]*-\([0-9]*\)-x86_64\.hpkg$/\1/p' \
+              | sort -n | tail -1)
+            REV=$(( ${last:-1} + 1 ))
+          fi
+          echo "revision $REV"
+          echo "rev=$REV" >> "$GITHUB_OUTPUT"
       - name: Build packages
-        run: bash ci/scripts/build-x86_64.sh "${{ inputs.tag }}" "${{ inputs.revision }}"
+        run: bash ci/scripts/build-x86_64.sh "${{ inputs.tag }}" "${{ steps.rev.outputs.rev }}"
       - name: Publish to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,13 +82,20 @@ jobs:
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
               --title "Haiku hrev$N with bluevisor patches" \
-              --notes "Haiku nightly hrev$N plus the patch stack ([changes](https://github.com/$GITHUB_REPOSITORY/compare/hrev$N...$TAG)). Packages are revision ${{ inputs.revision }}, so pkgman ranks them above the stock hrev$N.
+              --notes "Haiku nightly hrev$N plus the patch stack ([changes](https://github.com/$GITHUB_REPOSITORY/compare/hrev$N...$TAG)). Packages are revision 2 or higher, so pkgman ranks them above the stock hrev$N.
 
           Install on Haiku: put the three .hpkg files for your CPU in /boot/system/packages, then reboot.
 
           **Downloads:** x86_64 from GitHub Actions; arm64 when it has been built locally."
           fi
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber out/*.hpkg
+          # drop the x86_64 packages of earlier revisions of this tag
+          REV=${{ steps.rev.outputs.rev }}
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' \
+            | grep -- '-x86_64\.hpkg$' | grep -v -- "_hrev$N-$REV-x86_64\.hpkg$" \
+            | while read -r a; do
+                gh release delete-asset "$TAG" "$a" -R "$GITHUB_REPOSITORY" -y
+              done
       - name: Update the package repositories
         env:
           GH_TOKEN: ${{ github.token }}

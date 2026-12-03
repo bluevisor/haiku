@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the haiku, haiku_devel and haiku_datatranslators packages for x86_64
-# from a stack tag, as package revision REV (default 2), into ./out.
+# from a stack tag, as package revision REV (default 2; the workflow picks the next one), into ./out.
 #
 #   scripts/build-x86_64.sh bv-hrev60531 [REV]
 #
