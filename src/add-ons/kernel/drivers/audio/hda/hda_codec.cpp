@@ -696,6 +696,11 @@ hda_widget_prepare_pin_ctrl(hda_audio_group* audioGroup, hda_widget* widget,
 	else
 		ctrl = PIN_ENABLE_INPUT;
 
+	if (isOutput && audioGroup->hdmi) {
+		// on a display pin the other bits select the encoded packet type
+		return PIN_ENABLE_OUTPUT;
+	}
+
 	if (PIN_CAP_IS_VREF_CTRL_50_CAP(widget->d.pin.capabilities)
 		&& (audioGroup->codec->quirks & (isOutput ? HDA_QUIRK_OVREF50
 			: HDA_QUIRK_IVREF50))) {
@@ -722,6 +727,47 @@ hda_widget_prepare_pin_ctrl(hda_audio_group* audioGroup, hda_widget* widget,
 //	#pragma mark - audio group functions
 
 
+/*!	Intel's display audio codecs (the HDMI/DisplayPort audio of the integrated
+	graphics) come up showing one converter and one pin. A vendor verb makes
+	them show all three of each, and turns on their DisplayPort 1.2 features.
+	Has to happen before the widgets are counted.
+*/
+static void
+hda_codec_intel_display_audio_init(hda_codec* codec)
+{
+	if (codec->vendor_id != 0x8086)
+		return;
+
+	uint32 vendorNode;
+	switch (codec->product_id) {
+		case 0x2807:	// Haswell
+		case 0x2808:	// Broadwell
+		case 0x2809:	// Skylake
+		case 0x280a:	// Broxton
+		case 0x280b:	// Kaby Lake
+			vendorNode = 0x08;
+			break;
+		case 0x280c:	// Cannon Lake
+		case 0x280d:	// Gemini Lake
+			vendorNode = 0x0b;
+			break;
+		default:
+			return;
+	}
+
+	const uint32 wanted = INTEL_ENABLE_ALL_PINS_CONVERTERS | INTEL_ENABLE_DP12;
+	uint32 state;
+	if (hda_verb_read(codec, vendorNode, VID_INTEL_GET_VENDOR_VERB, &state)
+			!= B_OK || (state & wanted) == wanted)
+		return;
+
+	hda_verb_write(codec, vendorNode, VID_INTEL_SET_VENDOR_VERB,
+		(state & 0xff) | wanted);
+	snooze(1000);
+	TRACE("Intel display audio: enabled all pins and converters\n");
+}
+
+
 static status_t
 hda_codec_parse_audio_group(hda_audio_group* audioGroup)
 {
@@ -735,6 +781,8 @@ hda_codec_parse_audio_group(hda_audio_group* audioGroup)
 	verbs[0] = MAKE_VERB(audioGroup->codec->addr, audioGroup->widget.node_id,
 		VID_SET_POWER_STATE, 0);
 	hda_send_verbs(audioGroup->codec, verbs, NULL, 1);
+
+	hda_codec_intel_display_audio_init(codec);
 
 	hda_widget_get_stream_support(audioGroup, &audioGroup->widget);
 	hda_widget_get_pm_support(audioGroup, &audioGroup->widget);
@@ -905,6 +953,20 @@ hda_codec_parse_audio_group(hda_audio_group* audioGroup)
 	}
 
 	hda_widget_get_associations(audioGroup);
+
+	// A codec whose output pins lead to a monitor (HDMI or DisplayPort) is
+	// a display audio codec: its converters are digital, and it needs the
+	// setup in hda_audio_group_setup_hdmi().
+	for (uint32 i = 0; i < audioGroup->widget_count; i++) {
+		hda_widget& widget = audioGroup->widgets[i];
+		if (widget.type == WT_PIN_COMPLEX
+			&& PIN_CAP_IS_OUTPUT(widget.d.pin.capabilities)
+			&& (PIN_CAP_IS_HDMI(widget.d.pin.capabilities)
+				|| PIN_CAP_IS_DP(widget.d.pin.capabilities))) {
+			audioGroup->hdmi = true;
+			break;
+		}
+	}
 
 	// init the codecs
 	switch (codec_id) {
@@ -1285,6 +1347,11 @@ hda_codec_switch_handler(hda_codec* codec)
 
 		bool disable = response & 1;
 		hda_audio_group* audioGroup = codec->audio_groups[0];
+		if (audioGroup->hdmi) {
+			// a monitor came or went
+			hda_audio_group_setup_hdmi(audioGroup);
+			continue;
+		}
 		hda_audio_group_check_sense(audioGroup, disable);
 	}
 	return B_OK;
@@ -1359,6 +1426,144 @@ err:
 
 
 //	#pragma mark -
+
+
+/*!	Writes an audio InfoFrame into the pin's data island packet buffer and
+	has it sent with every frame. A monitor plays nothing until it got one.
+*/
+static void
+hda_hdmi_send_audio_infoframe(hda_audio_group* audioGroup, uint32 pin,
+	uint32 channels)
+{
+	hda_codec* codec = audioGroup->codec;
+
+	// The ELD (from the graphics driver) says how the monitor is connected
+	uint32 response;
+	bool displayPort = hda_verb_read(codec, pin, VID_GET_EDID_LIKE_DATA
+				| ELD_CONNECTION_TYPE_OFFSET, &response) == B_OK
+		&& (response & ELD_DATA_VALID) != 0
+		&& ELD_CONNECTION_TYPE(response & 0xff) == ELD_CONNECTION_DP;
+
+	// Channel count as in the stream, everything else "see stream header",
+	// channel allocation 0: front left and right.
+	uint8 frame[14];
+	memset(frame, 0, sizeof(frame));
+	if (displayPort) {
+		frame[0] = 0x84;		// type
+		frame[1] = 0x1b;		// length
+		frame[2] = 0x11 << 2;	// version
+		frame[3] = channels - 1;
+	} else {
+		frame[0] = 0x84;		// type
+		frame[1] = 0x01;		// version
+		frame[2] = 0x0a;		// length
+		frame[4] = channels - 1;
+
+		uint8 sum = 0;
+		for (size_t i = 0; i < sizeof(frame); i++)
+			sum += frame[i];
+		frame[3] = -sum;		// checksum
+	}
+
+	hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_INDEX, 0);
+	hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_XMITCTRL,
+		DIP_XMIT_DISABLE);
+
+	hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_INDEX, 0);
+	for (size_t i = 0; i < sizeof(frame); i++)
+		hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_DATA, frame[i]);
+
+	hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_INDEX, 0);
+	hda_verb_write(codec, pin, VID_SET_DATA_ISLAND_PACKET_XMITCTRL,
+		DIP_XMIT_BEST_EFFORT);
+}
+
+
+/*!	Display audio (HDMI, DisplayPort): connects the pins that have a monitor
+	to the playback stream's converter and announces the stream to the
+	monitor. Called when the stream is set up, and again when a monitor
+	shows up or leaves (unsolicited response).
+
+	The graphics driver has to have enabled audio on its side, or the pins
+	report no monitor.
+*/
+void
+hda_audio_group_setup_hdmi(hda_audio_group* audioGroup)
+{
+	hda_stream* stream = audioGroup->playback_stream;
+	if (!audioGroup->hdmi || stream == NULL || stream->num_io_widgets == 0)
+		return;
+
+	hda_codec* codec = audioGroup->codec;
+	uint32 converter = stream->io_widgets[0];
+	uint32 channels = stream->num_channels != 0 ? stream->num_channels : 2;
+
+	// Converters other than the first may still be in D3 after boot
+	hda_verb_write(codec, converter, VID_SET_POWER_STATE, 0);
+	hda_verb_write(codec, converter, VID_SET_CONVERTER_CHANNEL_COUNT,
+		channels - 1);
+
+	for (uint32 i = 0; i < audioGroup->widget_count; i++) {
+		hda_widget& widget = audioGroup->widgets[i];
+		if (widget.type != WT_PIN_COMPLEX
+			|| (widget.flags & WIDGET_FLAG_OUTPUT_PATH) == 0)
+			continue;
+
+		int32 input = -1;
+		for (uint32 j = 0; j < widget.num_inputs; j++) {
+			if (widget.inputs[j] == converter) {
+				input = j;
+				break;
+			}
+		}
+		if (input < 0)
+			continue;
+
+		uint32 sense = 0;
+		hda_verb_read(codec, widget.node_id, VID_GET_PINSENSE, &sense);
+		bool connected = (sense & PIN_SENSE_PRESENCE_DETECT) != 0;
+		TRACE("display pin %" B_PRIu32 ": %s monitor%s\n", widget.node_id,
+			connected ? "has a" : "no",
+			(sense & PIN_SENSE_ELD_VALID) != 0 ? ", ELD valid" : "");
+
+		if (!connected) {
+			// These pins all list the same converters. Keep the unused
+			// ones off ours (Intel: a pin that shares a converter can
+			// take the sound away from the one in use).
+			if (widget.num_inputs > 1) {
+				hda_verb_write(codec, widget.node_id,
+					VID_SET_CONNECTION_SELECT,
+					(input + 1) % widget.num_inputs);
+			}
+			continue;
+		}
+
+		hda_verb_write(codec, widget.node_id, VID_SET_POWER_STATE, 0);
+		snooze(1000);
+		if (widget.num_inputs > 1) {
+			hda_verb_write(codec, widget.node_id, VID_SET_CONNECTION_SELECT,
+				input);
+		}
+		widget.active_input = input;
+
+		if (widget.capabilities.output_amplifier != 0) {
+			// has to be done again each time (Haswell and later)
+			hda_verb_write(codec, widget.node_id,
+				VID_SET_AMPLIFIER_GAIN_MUTE, AMP_SET_OUTPUT
+					| AMP_SET_LEFT_CHANNEL | AMP_SET_RIGHT_CHANNEL);
+		}
+		hda_verb_write(codec, widget.node_id, VID_SET_PIN_WIDGET_CONTROL,
+			PIN_ENABLE_OUTPUT);
+
+		// stream channel n goes out in audio sample packet slot n
+		for (uint32 slot = 0; slot < 8; slot++) {
+			hda_verb_write(codec, widget.node_id, VID_SET_HDMI_CHANNEL_SLOT,
+				((slot < channels ? slot : 0xf) << 4) | slot);
+		}
+
+		hda_hdmi_send_audio_infoframe(audioGroup, widget.node_id, channels);
+	}
+}
 
 
 status_t
@@ -1444,18 +1649,33 @@ hda_audio_group_get_widgets(hda_audio_group* audioGroup, hda_stream* stream)
 			}
 		}
 
+		// Stereo converters only; digital ones only on a display audio
+		// codec (S/PDIF outputs of other codecs are not supported).
+		bool digital = (widget.capabilities.audio & AUDIO_CAP_DIGITAL) != 0;
 		if (widget.type != type || (widget.flags & flags) == 0
-			|| (widget.capabilities.audio
-				& (AUDIO_CAP_STEREO | AUDIO_CAP_DIGITAL)) != AUDIO_CAP_STEREO
+			|| (widget.capabilities.audio & AUDIO_CAP_STEREO) == 0
+			|| digital != (audioGroup->hdmi && type == WT_AUDIO_OUTPUT)
 			|| widget.d.io.formats == 0)
 			continue;
 
+		uint32 formats = widget.d.io.formats;
+		uint32 rates = widget.d.io.rates;
+		if (digital) {
+			// What every HDMI sink with sound has to play ("basic audio"):
+			// 16 bit stereo PCM at 32, 44.1 and 48 kHz. Anything more
+			// depends on the monitor, which we don't ask.
+			formats &= B_FMT_16BIT;
+			rates &= B_SR_32000 | B_SR_44100 | B_SR_48000;
+			if (formats == 0 || rates == 0)
+				continue;
+		}
+
 		if (count == 0) {
-			stream->sample_format = widget.d.io.formats;
-			stream->sample_rate = widget.d.io.rates;
+			stream->sample_format = formats;
+			stream->sample_rate = rates;
 		} else {
-			stream->sample_format &= widget.d.io.formats;
-			stream->sample_rate &= widget.d.io.rates;
+			stream->sample_format &= formats;
+			stream->sample_rate &= rates;
 		}
 
 		stream->io_widgets[count++] = widget.node_id;

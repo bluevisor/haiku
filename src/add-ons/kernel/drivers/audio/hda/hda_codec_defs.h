@@ -138,6 +138,29 @@ enum pin_dev_type {
 #define VID_SET_DATA_ISLAND_PACKET_XMITCTRL	0x73200
 #define VID_GET_CONTENT_PROTECTION_CONTROL	0xf3300
 #define VID_SET_CONTENT_PROTECTION_CONTROL	0x73300
+#define VID_GET_HDMI_CHANNEL_SLOT			0xf3400
+#define VID_SET_HDMI_CHANNEL_SLOT			0x73400
+
+/* Data island packet (InfoFrame) transmission */
+#define DIP_XMIT_DISABLE					0x00
+#define DIP_XMIT_BEST_EFFORT				0xc0
+
+/* ELD (VID_GET_EDID_LIKE_DATA): the response has the byte and this flag */
+#define ELD_DATA_VALID						(1L << 31)
+#define ELD_CONNECTION_TYPE_OFFSET			5
+#define ELD_CONNECTION_TYPE(byte)			(((byte) >> 2) & 0x3)
+#define ELD_CONNECTION_HDMI					0
+#define ELD_CONNECTION_DP					1
+
+/* Digital converter control, first byte */
+#define DIGITAL_CONVERTER_ENABLE			(1L << 0)
+
+/* Intel display audio codecs (HDMI/DisplayPort of the integrated graphics):
+   vendor verb on the vendor widget */
+#define VID_INTEL_GET_VENDOR_VERB			0xf8100
+#define VID_INTEL_SET_VENDOR_VERB			0x78100
+#define INTEL_ENABLE_ALL_PINS_CONVERTERS	0x01
+#define INTEL_ENABLE_DP12					0x02
 #define VID_GET_ASP_CHANNEL_MAPPING			0xf3400
 #define VID_SET_ASP_CHANNEL_MAPPING			0x73400
 

@@ -1013,12 +1013,18 @@ hda_stream_setup_buffers(hda_audio_group* audioGroup, hda_stream* stream,
 		hda_widget* widget = hda_audio_group_get_widget(audioGroup,
 			stream->io_widgets[i]);
 		if ((widget->capabilities.audio & AUDIO_CAP_DIGITAL) != 0) {
+			// plain PCM: only the enable bit (this used to write the low
+			// byte of the stream format, which marks 20 and 24 bit streams
+			// as "not audio")
 			verb[0] = MAKE_VERB(codec->addr, stream->io_widgets[i],
-				VID_SET_DIGITAL_CONVERTER_CONTROL1, format);
+				VID_SET_DIGITAL_CONVERTER_CONTROL1, DIGITAL_CONVERTER_ENABLE);
 			hda_send_verbs(codec, verb, response, 1);
 		}
 	}
 	dprintf("\n");
+
+	if (stream->type == STREAM_PLAYBACK)
+		hda_audio_group_setup_hdmi(audioGroup);
 
 	snooze(1000);
 	return B_OK;
@@ -1308,12 +1314,28 @@ hda_hw_init(hda_controller* controller)
 		if ((stateStatus & (1 << index)) != 0)
 			hda_codec_new(controller, index);
 	}
-	for (uint32 index = 0; index < HDA_MAX_CODECS; index++) {
-		if (controller->codecs[index]
-			&& controller->codecs[index]->num_audio_groups > 0) {
-			controller->active_codec = controller->codecs[index];
+	// Only one codec gets used. Next to an analog codec there is often the
+	// display audio codec of the graphics device (HDMI, DisplayPort): the
+	// analog one, with its speakers and jacks, comes first.
+	for (int32 pass = 0; pass < 2 && controller->active_codec == NULL; pass++) {
+		for (uint32 index = 0; index < HDA_MAX_CODECS; index++) {
+			hda_codec* codec = controller->codecs[index];
+			if (codec == NULL || codec->num_audio_groups == 0
+				|| (pass == 0 && codec->audio_groups[0]->hdmi))
+				continue;
+
+			controller->active_codec = codec;
 			break;
 		}
+	}
+
+	if (controller->active_codec != NULL) {
+		// Every codec registered its streams when it was set up, the last
+		// one over the others: the streams that run are the active codec's.
+		hda_audio_group* audioGroup = controller->active_codec->audio_groups[0];
+		controller->streams[0] = audioGroup->record_stream;
+		controller->streams[controller->num_input_streams]
+			= audioGroup->playback_stream;
 	}
 
 	controller->buffer_ready_sem = create_sem(0, "hda_buffer_sem");
