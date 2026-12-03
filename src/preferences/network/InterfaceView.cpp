@@ -293,6 +293,9 @@ InterfaceView::_Update(bool updateWirelessNetworks)
 
 		ArrayDeleter<wireless_network> networksDeleter(networks);
 
+		networksCount = WirelessNetworkMenuItem::MergeAccessPoints(networks,
+			networksCount, associated);
+
 		// go through menu items and remove networks that have dropped out
 		for (int32 index = 0; index < count; index++) {
 			WirelessNetworkMenuItem* networkItem =
