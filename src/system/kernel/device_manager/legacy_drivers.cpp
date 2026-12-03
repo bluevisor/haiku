@@ -1306,7 +1306,11 @@ LegacyDevice::UninitDevice()
 	if (fDriver != NULL) {
 		if (--fDriver->devices_used == 0 && fDriver->devices.IsEmpty())
 			unload_driver(fDriver);
-		fDriver = NULL;
+
+		// Keep fDriver: the device stays published and can be opened
+		// again, and that use has to be counted as well, or the driver is
+		// reloaded under an open device once its binary changes. Driver
+		// entries are never freed, so the pointer stays valid.
 	}
 }
 
