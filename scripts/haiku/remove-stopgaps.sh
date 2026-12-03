@@ -33,6 +33,11 @@ if has $SYS/apps/NetworkStatus MergeAccessPoints; then
 	fi
 	# the stopgap pointed the NetworkStatus type at its own copy
 	setmime -set application/x-vnd.Haiku-NetworkStatus -preferredApp $SYS/apps/NetworkStatus >/dev/null 2>&1 || true
+	# The Deskbar held the stopgap's copy; with that file gone it drops the
+	# network icon for good. Put the system one in (no-op when it is there).
+	if ! desklink --list 2>/dev/null | grep -q NetworkStatus; then
+		$SYS/apps/NetworkStatus --deskbar >/dev/null 2>&1 && echo "added the system NetworkStatus to the Deskbar"
+	fi
 else
 	echo "keeping the Wi-Fi menu stopgap: the system NetworkStatus has no merge"
 fi
