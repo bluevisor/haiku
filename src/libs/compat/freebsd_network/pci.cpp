@@ -42,8 +42,10 @@ init_pci()
 void
 uninit_pci()
 {
-	if (gPci != NULL)
+	if (gPci != NULL) {
 		put_module(B_PCI_MODULE_NAME);
+		gPci = NULL;
+	}
 }
 
 
