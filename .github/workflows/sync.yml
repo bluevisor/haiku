@@ -1,0 +1,40 @@
+name: Sync with upstream
+
+# Every Monday: rebase the patch stack onto the newest Haiku hrev, then build.
+on:
+  schedule:
+    - cron: "0 13 * * 1" # Mondays 13:00 UTC (5 am Pacific)
+  workflow_dispatch:
+    inputs:
+      hrev:
+        description: "hrev number to rebase onto (empty = newest)"
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency: sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ci
+      - name: Rebase the stack
+        id: rebase
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WANT: ${{ inputs.hrev }}
+        run: bash ci/scripts/sync.sh
+      - name: Start the x86_64 build
+        if: steps.rebase.outputs.result == 'rebased'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh workflow run build.yml -R "${{ github.repository }}" --ref ci
+          -f tag="${{ steps.rebase.outputs.tag }}"

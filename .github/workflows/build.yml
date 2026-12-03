@@ -1,0 +1,72 @@
+name: Build x86_64
+
+# Builds haiku, haiku_devel and haiku_datatranslators for x86_64 from a stack
+# tag and attaches them to that tag's release. arm64 is built locally
+# (haiku-arm64-bootstrap) and uploaded to the same release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Stack tag, e.g. bv-hrev60531"
+        required: true
+      revision:
+        description: "Package revision (above the stock -1)"
+        default: "2"
+
+permissions:
+  contents: write
+
+concurrency: build-${{ inputs.tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq git nasm bc autoconf automake texinfo flex \
+            bison gawk build-essential unzip wget zip less zlib1g-dev \
+            libzstd-dev xorriso libtool gcc-multilib python3
+      - uses: actions/checkout@v4
+        with:
+          path: ci
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          path: haiku
+          fetch-depth: 1
+      - name: Get buildtools
+        id: buildtools
+        run: |
+          git clone -q --depth 1 https://review.haiku-os.org/buildtools
+          echo "sha=$(git -C buildtools rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Restore cross tools
+        uses: actions/cache@v4
+        with:
+          path: haiku/generated.x86_64/cross-tools-x86_64
+          key: cross-tools-x86_64-${{ steps.buildtools.outputs.sha }}
+      - name: Build packages
+        run: bash ci/scripts/build-x86_64.sh "${{ inputs.tag }}" "${{ inputs.revision }}"
+      - name: Publish to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          N=${TAG#bv-hrev}
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "Haiku hrev$N with bluevisor patches" \
+              --notes "Haiku nightly hrev$N plus the patch stack ([changes](https://github.com/$GITHUB_REPOSITORY/compare/hrev$N...$TAG)). Packages are revision ${{ inputs.revision }}, so pkgman ranks them above the stock hrev$N.
+
+          Install on Haiku: put the three .hpkg files for your CPU in /boot/system/packages, then reboot.
+
+          **Downloads:** x86_64 from GitHub Actions; arm64 when it has been built locally."
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber out/*.hpkg
