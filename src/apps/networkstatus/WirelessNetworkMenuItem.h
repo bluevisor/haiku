@@ -6,7 +6,10 @@
 #define WIRELESS_NETWORK_MENU_ITEM_H
 
 
+#include <set>
+
 #include <MenuItem.h>
+#include <NetworkAddress.h>
 #include <NetworkDevice.h>
 
 
@@ -23,6 +26,10 @@ public:
 
 	static	int					CompareSignalStrength(const BMenuItem* a,
 									const BMenuItem* b);
+	static	uint32				MergeAccessPoints(wireless_network* networks,
+									uint32 count,
+									const std::set<BNetworkAddress>&
+										associated);
 
 protected:
 	virtual	void				DrawContent();

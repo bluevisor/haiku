@@ -114,3 +114,59 @@ WirelessNetworkMenuItem::CompareSignalStrength(const BMenuItem* a,
 
 	return bNetwork.signal_strength - aNetwork.signal_strength;
 }
+
+
+// Networks weaker than this, on the 0 to 100 scale the menu draws, are not
+// listed: they show up in a scan but are too weak to use.
+static const uint8 kMinSignalStrength = 6;
+
+
+/*!	Tidies up scan results for showing them in a menu, in place, and returns
+	the new count.
+	A network served by several access points comes back from the scan once
+	per access point. Those are collapsed into one entry per network (same
+	name and same security): the access point we are connected to if there
+	is one, the strongest otherwise.
+	Networks that are too weak to use, and hidden ones (they have no name to
+	show or to pick them by), are left out, unless we are connected to them.
+*/
+/*static*/ uint32
+WirelessNetworkMenuItem::MergeAccessPoints(wireless_network* networks,
+	uint32 count, const std::set<BNetworkAddress>& associated)
+{
+	uint32 merged = 0;
+
+	for (uint32 i = 0; i < count; i++) {
+		const wireless_network network = networks[i];
+		bool isOurs = associated.find(network.address) != associated.end();
+
+		if (!isOurs && (network.signal_strength < kMinSignalStrength
+				|| network.name[0] == '\0')) {
+			continue;
+		}
+
+		uint32 index = 0;
+		for (; index < merged; index++) {
+			if (strncmp(networks[index].name, network.name, 32) == 0
+				&& networks[index].authentication_mode
+					== network.authentication_mode) {
+				break;
+			}
+		}
+
+		if (index == merged) {
+			networks[merged++] = network;
+			continue;
+		}
+
+		wireless_network& kept = networks[index];
+		bool keptIsOurs = associated.find(kept.address) != associated.end();
+		if (keptIsOurs != isOurs) {
+			if (isOurs)
+				kept = network;
+		} else if (network.signal_strength > kept.signal_strength)
+			kept = network;
+	}
+
+	return merged;
+}
