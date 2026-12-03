@@ -81,13 +81,20 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_SET_CURSOR_SHAPE:
 			if (gInfo->shared_info->cursor_memory != NULL)
 				return (void*)intel_set_cursor_shape;
+			return NULL;
+		case B_SET_CURSOR_BITMAP:
+			if (gInfo->shared_info->hardware_cursor_enabled)
+				return (void*)intel_set_cursor_bitmap;
+			return NULL;
 		case B_MOVE_CURSOR:
-			if (gInfo->shared_info->cursor_memory != NULL)
+			if (gInfo->shared_info->cursor_memory != NULL
+				|| gInfo->shared_info->hardware_cursor_enabled)
 				return (void*)intel_move_cursor;
+			return NULL;
 		case B_SHOW_CURSOR:
-			if (gInfo->shared_info->cursor_memory != NULL)
+			if (gInfo->shared_info->cursor_memory != NULL
+				|| gInfo->shared_info->hardware_cursor_enabled)
 				return (void*)intel_show_cursor;
-
 			return NULL;
 
 		/* engine/synchronization */
