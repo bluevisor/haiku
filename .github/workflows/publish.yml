@@ -46,4 +46,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      # The artifact that was just uploaded is sometimes not listed yet
+      # ("Found 0 artifact(s)"): give the first attempt a second one.
+      # (Re-running the failed job instead uploads a second artifact, and
+      # the deploy then fails on "Multiple artifacts named github-pages".)
       - uses: actions/deploy-pages@v4
+        id: deploy
+        continue-on-error: true
+      - name: Wait before deploying again
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - uses: actions/deploy-pages@v4
+        if: steps.deploy.outcome == 'failure'
