@@ -198,6 +198,10 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 	}
 
 	interrupt &= ~PCH_MASTER_INT_CTL_GLOBAL_BDW;
+	// The low bits are the GT's (render, blitter, video, power management):
+	// not this driver's to handle, and whoever drives the GT shares this
+	// interrupt line and looks after them.
+	interrupt &= ~0x7fUL;
 	if (interrupt != 0)
 		dprintf("gen8_handle_interrupts unhandled %" B_PRIx32 "\n", interrupt);
 	return handled;
