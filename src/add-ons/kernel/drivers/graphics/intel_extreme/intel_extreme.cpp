@@ -55,14 +55,16 @@ init_overlay_registers(overlay_registers* _registers)
 
 
 static void
-read_settings(bool &hardwareCursor)
+read_settings(bool &hardwareCursor, bool &hardwareCursorOff)
 {
 	hardwareCursor = false;
+	hardwareCursorOff = false;
 
 	void* settings = load_driver_settings("intel_extreme");
 	if (settings != NULL) {
 		hardwareCursor = get_driver_boolean_parameter(settings,
 			"hardware_cursor", true, true);
+		hardwareCursorOff = !hardwareCursor;
 
 		unload_driver_settings(settings);
 	}
@@ -637,7 +639,8 @@ intel_extreme_init(intel_info &info)
 	// evaluate driver settings, if any
 
 	bool hardwareCursor;
-	read_settings(hardwareCursor);
+	bool hardwareCursorOff;
+	read_settings(hardwareCursor, hardwareCursorOff);
 
 	// memory mapped I/O
 
@@ -848,7 +851,11 @@ intel_extreme_init(intel_info &info)
 			&info.shared_info->physical_status_page) == B_OK) {
 		// TODO: set status page
 	}
-	if (hardwareCursor) {
+	if (info.device_type.Generation() == 9) {
+		// These show a cursor picture on a plane of its own, from memory
+		// the accelerant allocates. On unless the settings say otherwise.
+		info.shared_info->hardware_cursor_enabled = !hardwareCursorOff;
+	} else if (hardwareCursor) {
 		intel_allocate_memory(info, B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL,
 			(addr_t*)&info.shared_info->cursor_memory,
 			&info.shared_info->physical_cursor_memory);
