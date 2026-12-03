@@ -28,6 +28,8 @@ SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8812a ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8812a usb ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8821a ] ;
 SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8821a usb ] ;
+SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8821c ] ;
+SEARCH_SOURCE += [ FDirName $(SUBDIR) dev rtwn rtl8821c usb ] ;
 
 KernelAddon realtekwifi :
 	glue.c
@@ -151,6 +153,22 @@ KernelAddon realtekwifi :
 	r21au_attach.c
 	r21au_dfs.c
 	r21au_init.c
+
+	# rtl8821c/
+	r21c_chan.c
+	r21c_coex.c
+	r21c_fw.c
+	r21c_init.c
+	r21c_mac.c
+	r21c_phy.c
+	r21c_ra.c
+	r21c_rom.c
+	r21c_rx.c
+	r21c_tx.c
+	r21c_txpwr.c
+
+	# rtl8821c/usb/
+	r21cu_attach.c
 	:
 	freebsd_wlan.a
 	freebsd_usb.a

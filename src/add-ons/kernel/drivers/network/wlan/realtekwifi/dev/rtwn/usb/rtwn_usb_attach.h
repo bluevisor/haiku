@@ -23,6 +23,7 @@ void	r92eu_attach(struct rtwn_usb_softc *);
 void	r88eu_attach(struct rtwn_usb_softc *);
 void	r12au_attach(struct rtwn_usb_softc *);
 void	r21au_attach(struct rtwn_usb_softc *);
+void	r21cu_attach(struct rtwn_usb_softc *);
 
 enum {
 	RTWN_CHIP_RTL8192CU,
@@ -30,6 +31,7 @@ enum {
 	RTWN_CHIP_RTL8188EU,
 	RTWN_CHIP_RTL8812AU,
 	RTWN_CHIP_RTL8821AU,
+	RTWN_CHIP_RTL8821CU,
 	RTWN_CHIP_MAX_USB
 };
 
@@ -171,6 +173,25 @@ static const STRUCT_USB_HOST_ID rtwn_devs[] = {
 	RTWN_RTL8821AU_DEV(TPLINK,		T2UPLUS),
 	RTWN_RTL8821AU_DEV(TPLINK,		T2UV3),
 #undef RTWN_RTL8821AU_DEV
+
+	/* RTL8821CU / RTL8811CU (IDs from Linux rtw88; not in usbdevs) */
+#define RTWN_RTL8821CU_DEV(v,p) \
+	{ USB_VPI(v, p, RTWN_CHIP_RTL8821CU) }
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0x2006),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0x8731),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0x8811),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xb820),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xb82b),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc80c),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc811),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc820),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc821),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc82a),
+	RTWN_RTL8821CU_DEV(USB_VENDOR_REALTEK,	0xc82b),
+	RTWN_RTL8821CU_DEV(0x2001,			0x331d),
+	RTWN_RTL8821CU_DEV(0x7392,			0xc811),
+	RTWN_RTL8821CU_DEV(0x7392,			0xd811),
+#undef RTWN_RTL8821CU_DEV
 };
 
 typedef void	(*chip_usb_attach)(struct rtwn_usb_softc *);
@@ -180,7 +201,8 @@ static const chip_usb_attach rtwn_chip_usb_attach[RTWN_CHIP_MAX_USB] = {
 	[RTWN_CHIP_RTL8192EU] = r92eu_attach,
 	[RTWN_CHIP_RTL8188EU] = r88eu_attach,
 	[RTWN_CHIP_RTL8812AU] = r12au_attach,
-	[RTWN_CHIP_RTL8821AU] = r21au_attach
+	[RTWN_CHIP_RTL8821AU] = r21au_attach,
+	[RTWN_CHIP_RTL8821CU] = r21cu_attach
 };
 
 static __inline void

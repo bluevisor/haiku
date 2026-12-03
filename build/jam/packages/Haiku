@@ -229,6 +229,13 @@ if $(HAIKU_CC_IS_LEGACY_GCC_$(architecture)) = 1 {
 }
 
 
+# RTL8821CU firmware for realtekwifi: rtw88/rtw8821c_fw.bin from
+# linux-firmware, redistributable under the licence next to it
+SEARCH on rtwn-rtl8821cufw.ucode LICENCE.rtl8821cu_firmware.txt
+	= [ FDirName $(HAIKU_TOP) data firmware realtekwifi ] ;
+AddFilesToPackage data firmware realtekwifi
+	: rtwn-rtl8821cufw.ucode LICENCE.rtl8821cu_firmware.txt ;
+
 # trusted keys
 SEARCH on haiku-2019.pub = [ FDirName $(HAIKU_TOP) data trust_db ] ;
 AddFilesToPackage data trust_db : haiku-2019.pub ;

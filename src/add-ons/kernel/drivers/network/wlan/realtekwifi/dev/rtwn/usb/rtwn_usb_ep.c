@@ -160,9 +160,10 @@ rtwn_usb_setup_endpoints(struct rtwn_usb_softc *uc)
 {
 	struct usb_config *rtwn_config;
 	struct rtwn_softc *sc = &uc->uc_sc;
-	const uint8_t iface_index = RTWN_IFACE_INDEX;
+	const uint8_t iface_index = uc->uc_iface_index;
 	struct usb_endpoint *ep, *ep_end;
 	uint8_t addr[RTWN_MAX_EPOUT];
+	uint8_t rx_addr = UE_ADDR_ANY;
 	int error;
 
 	/* Determine the number of bulk-out pipes. */
@@ -186,6 +187,10 @@ rtwn_usb_setup_endpoints(struct rtwn_usb_softc *uc)
 				break;
 
 			addr[uc->ntx++] = UE_GET_ADDR(eaddr);
+		} else if (rx_addr == UE_ADDR_ANY &&
+		    UE_GET_XFERTYPE(ep->edesc->bmAttributes) == UE_BULK) {
+			/* Haiku's USB glue matches the full endpoint address. */
+			rx_addr = eaddr;
 		}
 	}
 	if (uc->ntx == 0 || uc->ntx > RTWN_MAX_EPOUT) {
@@ -232,6 +237,13 @@ rtwn_usb_setup_endpoints(struct rtwn_usb_softc *uc)
 		KASSERT(0, ("unhandled number of endpoints %d\n", uc->ntx));
 		break;
 	}
+
+	/*
+	 * "Any bulk IN endpoint" is the first one of the whole device, which
+	 * on a combo chip belongs to Bluetooth: name ours.
+	 */
+	if (iface_index != RTWN_IFACE_INDEX && rx_addr != UE_ADDR_ANY)
+		rtwn_config[RTWN_BULK_RX].endpoint = rx_addr;
 
 	rtwn_config[RTWN_BULK_RX].bufsize =
 	    uc->uc_rx_buf_size * RTWN_USB_RXBUFSZ_UNIT;

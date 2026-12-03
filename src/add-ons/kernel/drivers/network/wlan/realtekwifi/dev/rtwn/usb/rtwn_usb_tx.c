@@ -170,7 +170,8 @@ tr_setup:
 		 * Note: if this is a beacon frame, ensure that it will go
 		 * into appropriate queue.
 		 */
-		if (data->ni == NULL && RTWN_CHIP_HAS_BCNQ1(sc))
+		if (data->ni == NULL && data->id != RTWN_VAP_ID_INVALID &&
+		    RTWN_CHIP_HAS_BCNQ1(sc))
 			rtwn_switch_bcnq(sc, data->id);
 		usbd_xfer_set_frame_data(xfer, 0, data->buf, data->buflen);
 		usbd_transfer_submit(xfer);
@@ -340,6 +341,42 @@ rtwn_usb_tx_start(struct rtwn_softc *sc, struct ieee80211_node *ni,
 		sc->qfullmsk = 1;
 
 	usbd_transfer_start(xfer);
+
+	return (0);
+}
+
+/*
+ * Send a buffer that already starts with its Tx descriptor (checksum
+ * included) on the management endpoint. Used for packets that are not
+ * 802.11 frames: firmware chunks and firmware commands of the RTL8821C.
+ */
+int
+rtwn_usb_tx_raw(struct rtwn_softc *sc, const uint8_t *buf, int len)
+{
+	struct rtwn_usb_softc *uc = RTWN_USB_SOFTC(sc);
+	struct rtwn_data *data;
+
+	RTWN_ASSERT_LOCKED(sc);
+
+	if (len > RTWN_USB_TXBUFSZ)
+		return (EINVAL);
+
+	data = rtwn_usb_getbuf(uc);
+	if (data == NULL)
+		return (ENOBUFS);
+
+	memcpy(data->buf, buf, len);
+	data->buflen = len;
+	data->id = RTWN_VAP_ID_INVALID;	/* not a beacon */
+	data->ni = NULL;
+	data->m = NULL;
+	data->qid = RTWN_BULK_TX_VO;
+
+	STAILQ_INSERT_TAIL(&uc->uc_tx_pending[RTWN_BULK_TX_VO], data, next);
+	if (STAILQ_EMPTY(&uc->uc_tx_inactive))
+		sc->qfullmsk = 1;
+
+	usbd_transfer_start(uc->uc_xfer[RTWN_BULK_TX_VO]);
 
 	return (0);
 }

@@ -78,6 +78,12 @@ struct rtwn_usb_softc {
 
 	int			(*uc_align_rx)(int, int);
 
+	/*
+	 * Interface that carries the Wi-Fi endpoints. 0 on every chip except
+	 * the Wi-Fi + Bluetooth combos (RTL8821CU: Bluetooth is on 0 and 1).
+	 */
+	uint8_t			uc_iface_index;
+
 	int			ntx;
 	int			tx_agg_desc_num;
 

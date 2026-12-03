@@ -287,6 +287,72 @@ rtwn_extend_rx_tsf(struct rtwn_softc *sc,
 	return (tsft);
 }
 
+/*
+ * Beacons and probe responses name the channel they were sent on. Use
+ * that instead of "the channel we are tuned to": during a scan a frame
+ * can reach net80211 after it has moved on to the next channel. On
+ * 2.4 GHz net80211 corrects this itself from the DS parameter element;
+ * on 5 GHz there is none, so it files the access point under the wrong
+ * channel and a later join goes where nobody answers.
+ * rtw88: rtw_update_rx_freq_from_ie().
+ */
+/*
+ * Bring-up aid: when not 0, beacons and probe responses from any other
+ * channel are hidden from net80211, so a test can pick the access point
+ * it joins by channel. Set by the chip code; 0 in normal use.
+ */
+int rtwn_test_only_chan;
+
+/* Returns 1 if the frame is to be hidden (see rtwn_test_only_chan). */
+static int
+rtwn_rx_chan_from_ies(struct ieee80211com *ic, struct ieee80211_rx_stats *rxs,
+    const uint8_t *frame, int len)
+{
+	const struct ieee80211_frame *wh = (const struct ieee80211_frame *)frame;
+	const uint8_t *frm, *efrm;
+	int chan, is5ghz;
+
+	/* Header, then timestamp, beacon interval and capabilities. */
+	if (len < (int)sizeof(*wh) + 12)
+		return (0);
+	if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_MGT)
+		return (0);
+	switch (wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) {
+	case IEEE80211_FC0_SUBTYPE_BEACON:
+	case IEEE80211_FC0_SUBTYPE_PROBE_RESP:
+		break;
+	default:
+		return (0);
+	}
+
+	chan = 0;
+	frm = frame + sizeof(*wh) + 12;
+	efrm = frame + len;
+	while (efrm - frm >= 2 && efrm - frm >= 2 + frm[1]) {
+		if (frm[0] == IEEE80211_ELEMID_DSPARMS && frm[1] == 1) {
+			chan = frm[2];
+			break;
+		}
+		/* The primary channel leads the HT operation element. */
+		if (frm[0] == IEEE80211_ELEMID_HTINFO && frm[1] >= 1 &&
+		    chan == 0)
+			chan = frm[2];
+		frm += 2 + frm[1];
+	}
+
+	/* Same band as the radio, or it is noise. */
+	is5ghz = ic->ic_curchan != IEEE80211_CHAN_ANYC &&
+	    IEEE80211_IS_CHAN_5GHZ(ic->ic_curchan);
+	if (is5ghz ? (chan < 36 || chan > 177) : (chan < 1 || chan > 14))
+		return (0);
+
+	rxs->r_flags |= IEEE80211_R_IEEE | IEEE80211_R_FREQ | IEEE80211_R_BAND;
+	rxs->c_ieee = chan;
+	rxs->c_band = is5ghz ? IEEE80211_CHAN_5GHZ : IEEE80211_CHAN_2GHZ;
+	rxs->c_freq = ieee80211_ieee2mhz(chan, rxs->c_band);
+	return (rtwn_test_only_chan != 0 && chan != rtwn_test_only_chan);
+}
+
 struct ieee80211_node *
 rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 {
@@ -329,6 +395,18 @@ rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 
 	bzero(&rxs, sizeof(rxs));
 	rtwn_get_rx_stats(sc, &rxs, desc, physt);
+	if ((rxs.r_flags & IEEE80211_R_IEEE) == 0 &&
+	    (rxdw0 & RTWN_RXDW0_CRCERR) == 0) {
+		int len = m->m_len - shift - infosz;
+
+		if (len > pktlen)
+			len = pktlen;
+		if (rtwn_rx_chan_from_ies(ic, &rxs, (const uint8_t *)wh,
+		    len - IEEE80211_CRC_LEN)) {
+			/* A mark for the bus code, which drops the frame. */
+			wh->i_fc[0] |= IEEE80211_FC0_VERSION_MASK;
+		}
+	}
 	if (rxs.c_pktflags & IEEE80211_RX_F_AMPDU) {
 		/* Next MPDU will come without PHY info. */
 		memcpy(&sc->last_physt, physt, sizeof(sc->last_physt));
@@ -369,7 +447,11 @@ rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 
 	rxs.r_flags |= IEEE80211_R_NF | IEEE80211_R_RSSI;
 	rxs.c_nf = RTWN_NOISE_FLOOR;
-	rxs.c_rssi = rssi - rxs.c_nf;
+	/*
+	 * net80211 counts signal strength in half dB above the noise floor
+	 * (ifconfig halves it; Haiku's menus draw it as 0 to 100).
+	 */
+	rxs.c_rssi = imin(2 * (rssi - rxs.c_nf), INT8_MAX);
 	(void) ieee80211_add_rx_params(m, &rxs);
 
 	if (ieee80211_radiotap_active(ic)) {
