@@ -279,6 +279,9 @@ struct hda_audio_group {
 	hda_widget*		widgets;
 	hda_association		associations[MAX_ASSOCIATIONS];
 
+	bool			hdmi;
+		/* a display audio codec: its pins are HDMI/DisplayPort outputs */
+
 	hda_multi*		multi;
 };
 
@@ -359,6 +362,7 @@ extern uint32 gNumCards;
 const char* get_widget_location(uint32 location);
 hda_widget* hda_audio_group_get_widget(hda_audio_group* audioGroup, uint32 nodeID);
 
+void hda_audio_group_setup_hdmi(hda_audio_group* audioGroup);
 status_t hda_audio_group_get_widgets(hda_audio_group* audioGroup,
 	hda_stream* stream);
 hda_codec* hda_codec_new(hda_controller* controller, uint32 cad);
