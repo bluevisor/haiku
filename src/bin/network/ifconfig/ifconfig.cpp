@@ -20,6 +20,7 @@
 
 #include <Message.h>
 #include <Messenger.h>
+#include <OS.h>
 #include <NetworkDevice.h>
 #include <NetworkInterface.h>
 #include <NetworkRoster.h>
@@ -395,8 +396,40 @@ configure_wireless(const char* name, char* const* args, int32 argCount)
 				password = args[1];
 
 			BNetworkAddress link;
+			bool byAddress = link.SetTo(AF_LINK, args[0]) == B_OK;
+
+			// The net_server takes the network's security from the scan
+			// results. A network missing from them (a driver that was just
+			// loaded has none yet) is joined as one of unknown security, and
+			// then the wpa_supplicant opens its "Connect to a WiFi network"
+			// window and waits there, password or not. So scan for it first.
+			// Scan() comes back at once when a scan is already under way, so
+			// give that one the time of a full pass. A hidden network stays
+			// missing and is joined as before.
+			wireless_network network;
+			bigtime_t giveUp = 0;
+			while (true) {
+				status_t found = byAddress ? device.GetNetwork(link, network)
+					: device.GetNetwork(args[0], network);
+				if (found == B_OK)
+					break;
+				if (giveUp == 0) {
+					bigtime_t start = system_time();
+					if (device.Scan(true, false) != B_OK)
+						break;
+					if (system_time() - start > 1000000) {
+						// we waited for a whole scan: its result stands
+						giveUp = system_time();
+					} else
+						giveUp = system_time() + 12000000;
+				} else if (system_time() >= giveUp)
+					break;
+				else
+					snooze(250000);
+			}
+
 			status_t status;
-			if (link.SetTo(AF_LINK, args[0]) == B_OK)
+			if (byAddress)
 				status = device.JoinNetwork(link, password);
 			else
 				status = device.JoinNetwork(args[0], password);
