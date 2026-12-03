@@ -85,10 +85,26 @@ static void	rtwn_usb_sysctlattach(struct rtwn_softc *);
 
 #define RTWN_CONFIG_INDEX	0
 
+/*
+ * Bring-up safety for the RTL8821CU code, for driver development only
+ * (build with -DRTWN_TEST_HOOKS): the chip is only claimed while this file
+ * exists. It lives on a RAM file system, so after a crash and a power cycle
+ * the driver leaves the chip alone and the system boots.
+ */
+#ifdef RTWN_TEST_HOOKS
+#define R21CU_BRINGUP_FLAG	"/var/shared_memory/rtw8821cu-test"
+#endif
+
+#ifdef R21CU_BRINGUP_FLAG
+extern int	open(const char *, int, ...);
+extern int	close(int);
+#endif
+
 static int
 rtwn_usb_match(device_t self)
 {
 	struct usb_attach_arg *uaa = device_get_ivars(self);
+	int error;
 
 	if (uaa->usb_mode != USB_MODE_HOST)
 		return (ENXIO);
@@ -97,7 +113,18 @@ rtwn_usb_match(device_t self)
 	if (uaa->info.bIfaceIndex != RTWN_IFACE_INDEX)
 		return (ENXIO);
 
-	return (usbd_lookup_id_by_uaa(rtwn_devs, sizeof(rtwn_devs), uaa));
+	error = usbd_lookup_id_by_uaa(rtwn_devs, sizeof(rtwn_devs), uaa);
+#ifdef R21CU_BRINGUP_FLAG
+	if (error == 0 &&
+	    USB_GET_DRIVER_INFO(uaa) == RTWN_CHIP_RTL8821CU) {
+		int fd = open(R21CU_BRINGUP_FLAG, 0);
+
+		if (fd < 0)
+			return (ENXIO);
+		close(fd);
+	}
+#endif
+	return (error);
 }
 
 static int

@@ -437,6 +437,19 @@ tr_setup:
 
 			ni = m->m_pkthdr.PH_loc.ptr;
 			m->m_pkthdr.PH_loc.ptr = NULL;
+			if (m->m_len > 0 && (mtod(m, uint8_t *)[0] &
+			    IEEE80211_FC0_VERSION_MASK) != 0) {
+				/*
+				 * Marked in if_rtwn_rx.c (a duplicate, or
+				 * hidden by the test filter). Dropped here:
+				 * net80211 would log each one.
+				 */
+				if (ni != NULL)
+					ieee80211_free_node(ni);
+				m_freem(m);
+				m = next;
+				continue;
+			}
 			if (ni != NULL) {
 				(void)ieee80211_input_mimo(ni, m);
 				ieee80211_free_node(ni);

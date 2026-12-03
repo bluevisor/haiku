@@ -23,5 +23,6 @@ void	rtwn_bulk_tx_callback_vi(struct usb_xfer *, usb_error_t);
 void	rtwn_bulk_tx_callback_vo(struct usb_xfer *, usb_error_t);
 int	rtwn_usb_tx_start(struct rtwn_softc *, struct ieee80211_node *,
 	    struct mbuf *, uint8_t *, uint8_t, int);
+int	rtwn_usb_tx_raw(struct rtwn_softc *, const uint8_t *, int);
 
 #endif	/* RTWN_USB_TX_H */

@@ -225,6 +225,9 @@ rtwn_efuse_read_prepare(struct rtwn_softc *sc, uint8_t *rom, uint16_t size)
 {
 	int error;
 
+	if (sc->efuse_no_power_switch)
+		return (rtwn_efuse_read(sc, rom, size));
+
 	error = rtwn_efuse_switch_power(sc);
 	if (error != 0)
 		goto fail;

@@ -37,6 +37,7 @@ HAIKU_FIRMWARE_NAME_MAP({
 	{"rtwn-rtl8192eufw", "rtwn-rtl8192eufw.ucode"},
 	{"rtwn-rtl8812aufw", "rtwn-rtl8812aufw.ucode"},
 	{"rtwn-rtl8821aufw", "rtwn-rtl8821aufw.ucode"},
+	{"rtwn-rtl8821cufw", "rtwn-rtl8821cufw.ucode"},
 });
 
 NO_HAIKU_FBSD_MII_DRIVER();

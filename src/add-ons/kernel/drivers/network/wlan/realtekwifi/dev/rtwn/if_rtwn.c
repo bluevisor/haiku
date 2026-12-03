@@ -532,6 +532,7 @@ rtwn_set_ic_opmode(struct rtwn_softc *sc)
 		ic->ic_opmode = IEEE80211_M_MONITOR;
 }
 
+
 static struct ieee80211vap *
 rtwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
     enum ieee80211_opmode opmode, int flags,
@@ -1225,6 +1226,20 @@ rtwn_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
 		/* Pause AC Tx queues. */
 		if (sc->vaps_running == 0)
 			rtwn_setbits_1(sc, R92C_TXPAUSE, 0, R92C_TX_QUEUE_AC);
+		break;
+	case IEEE80211_S_AUTH:
+		/*
+		 * After a scan the receive filter only lets through beacons
+		 * of "our" BSS. Name it before the first frame goes out, as
+		 * the Linux driver for the RTL8821C does.
+		 */
+		rtwn_set_bssid(sc, vap->iv_bss->ni_bssid, uvp->id);
+		/*
+		 * The channel is the one of the BSS now and stays; calibrate
+		 * for it. rtw88: rtw_chip_prepare_tx().
+		 */
+		if (sc->sc_iq_calib_at_join)
+			rtwn_iq_calib(sc);
 		break;
 	case IEEE80211_S_RUN:
 		error = rtwn_run(sc, vap);
@@ -1920,13 +1935,23 @@ rtwn_init(struct rtwn_softc *sc)
 
 #ifndef RTWN_WITHOUT_UCODE
 	/* Load 8051 microcode. */
-	error = rtwn_load_firmware(sc);
+	if (sc->sc_fw_load != NULL)
+		error = sc->sc_fw_load(sc);
+	else
+		error = rtwn_load_firmware(sc);
 	if (error == 0)
 		sc->sc_flags |= RTWN_FW_LOADED;
 
 	/* Init firmware commands ring. */
 	sc->fwcur = 0;
 #endif
+
+	if (sc->sc_hw_init != NULL) {
+		error = sc->sc_hw_init(sc);
+		if (error != 0)
+			goto fail;
+		goto mac_done;
+	}
 
 	/* Initialize MAC block. */
 	error = rtwn_mac_init(sc);
@@ -1950,6 +1975,7 @@ rtwn_init(struct rtwn_softc *sc)
 	/* Init interrupts. */
 	rtwn_init_intr(sc);
 
+mac_done:
 	for (i = 0; i < nitems(sc->vaps); i++) {
 		struct rtwn_vap *uvp = sc->vaps[i];
 
@@ -1967,6 +1993,9 @@ rtwn_init(struct rtwn_softc *sc)
 
 	/* Initialize Rx filter. */
 	rtwn_rxfilter_init(sc);
+
+	if (sc->sc_hw_init != NULL)
+		goto phy_done;
 
 	/* Set short/long retry limits. */
 	rtwn_write_2(sc, R92C_RL,
@@ -1998,6 +2027,7 @@ rtwn_init(struct rtwn_softc *sc)
 	rtwn_init_bb(sc);
 	rtwn_init_rf(sc);
 
+phy_done:
 	/* Initialize wireless band. */
 	rtwn_set_chan(sc, ic->ic_curchan);
 
@@ -2015,6 +2045,9 @@ rtwn_init(struct rtwn_softc *sc)
 				goto fail;
 		}
 	}
+
+	if (sc->sc_hw_init != NULL)
+		goto misc_done;
 
 	/* Initialize antenna selection. */
 	rtwn_init_antsel(sc);
@@ -2034,6 +2067,7 @@ rtwn_init(struct rtwn_softc *sc)
 	/* Initialize MRR. */
 	rtwn_mrr_init(sc);
 
+misc_done:
 	/* Device-specific post initialization. */
 	rtwn_post_init(sc);
 
