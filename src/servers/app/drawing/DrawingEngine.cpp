@@ -141,6 +141,8 @@ public:
 	{
 		if (fEngine->fCopyToFront)
 			fEngine->fGraphicsCard->InvalidateRegion(fDirty);
+		else if (fEngine->fCollectPainted)
+			fEngine->fPainted.Include(&fDirty);
 		if (fOverlaysHidden)
 			fEngine->fGraphicsCard->ShowFloatingOverlays();
 	}
@@ -180,7 +182,8 @@ DrawingEngine::DrawingEngine(HWInterface* interface)
 	:
 	fPainter(new Painter()),
 	fGraphicsCard(NULL),
-	fCopyToFront(true)
+	fCopyToFront(true),
+	fCollectPainted(false)
 {
 	SetHWInterface(interface);
 }
@@ -288,6 +291,15 @@ void
 DrawingEngine::CopyToFront(/*const*/ BRegion& region)
 {
 	fGraphicsCard->InvalidateRegion(region);
+}
+
+
+void
+DrawingEngine::SetCollectPainted(bool collect)
+{
+	fCollectPainted = collect;
+	if (collect)
+		fPainted.MakeEmpty();
 }
 
 

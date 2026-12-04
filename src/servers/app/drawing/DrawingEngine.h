@@ -17,6 +17,7 @@
 #include <Font.h>
 #include <Locker.h>
 #include <Point.h>
+#include <Region.h>
 #include <Gradient.h>
 #include <ServerProtocolStructs.h>
 
@@ -49,6 +50,14 @@ public:
 			bool			CopyToFrontEnabled() const
 								{ return fCopyToFront; }
 	virtual	void			CopyToFront(/*const*/ BRegion& region);
+
+	// While this is on, what gets painted without being copied to the
+	// front is remembered (turning it on forgets what was).
+			void			SetCollectPainted(bool collect);
+			bool			CollectsPainted() const
+								{ return fCollectPainted; }
+			const BRegion&	Painted() const
+								{ return fPainted; }
 
 	// locking
 			bool			LockParallelAccess();
@@ -211,6 +220,8 @@ private:
 							fPainter;
 			HWInterface*	fGraphicsCard;
 			bool			fCopyToFront;
+			bool			fCollectPainted;
+			BRegion			fPainted;
 };
 
 #endif // DRAWING_ENGINE_H_

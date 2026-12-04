@@ -1956,6 +1956,13 @@ Window::BeginUpdate(BPrivate::PortLink& link)
 
 	// suppress back to front buffer copies in the drawing engine
 	fDrawingEngine->SetCopyToFrontEnabled(false);
+	// The client of a direct window paints on the screen itself, and the
+	// back buffer has nothing of that: of such a window only what gets
+	// painted during the update is copied to the front at its end, not all
+	// that was dirty (which put the back buffer's old pixels over the
+	// client's picture whenever the window had something to update).
+	fDrawingEngine->SetCollectPainted(fWindow != NULL
+		&& fWindow->HasDirectFrameBufferAccess());
 
 	if (fDrawingEngine->LockParallelAccess()) {
 		fTopView->Draw(GetDrawingEngine(), dirty, &fContentRegion, true);
@@ -1981,11 +1988,14 @@ Window::EndUpdate()
 
 		if (dirty) {
 			dirty->IntersectWith(&VisibleContentRegion());
+			if (fDrawingEngine->CollectsPainted())
+				dirty->IntersectWith(&fDrawingEngine->Painted());
 
 			fDrawingEngine->CopyToFront(*dirty);
 			fRegionPool.Recycle(dirty);
 		}
 
+		fDrawingEngine->SetCollectPainted(false);
 		fCurrentUpdateSession->SetUsed(false);
 
 		fInUpdate = false;
