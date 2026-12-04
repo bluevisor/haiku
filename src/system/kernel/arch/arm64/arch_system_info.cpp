@@ -9,7 +9,7 @@
 #include <arch_cpu.h>
 #include <boot/kernel_args.h>
 #include <debug.h>
-#include <int.h>
+#include <interrupts.h>
 
 #include "cpu.h"
 
