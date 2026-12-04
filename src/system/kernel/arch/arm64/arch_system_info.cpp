@@ -8,11 +8,72 @@
 #include <arch/system_info.h>
 #include <arch_cpu.h>
 #include <boot/kernel_args.h>
+#include <debug.h>
+#include <int.h>
 
 #include "cpu.h"
 
 
 static cpu_vendor sCPUVendor = B_CPU_VENDOR_UNKNOWN;
+static uint64 sCPUFrequency = 0;
+
+
+/*!	Estimates the clock speed of the CPU this runs on, for systems that offer
+	no better source (a virtual machine on Apple silicon gives the guest
+	neither the p-state registers nor a usable cycle counter, and QEMU's
+	"virt" board has no frequency in its device tree or SMBIOS).
+
+	A chain of additions in which each one needs the result of the one before
+	takes one cycle per addition on every ARMv8 core, whatever its width, so
+	counting how many get done in a stretch of the system timer gives the
+	clock speed. The best of several short runs is used: an interrupt, a host
+	that takes the virtual CPU away, or a core that has not left a low-power
+	speed yet can only make a run slower.
+*/
+static uint64
+measure_cpu_frequency()
+{
+	const uint64 timerFrequency = READ_SPECIALREG(CNTFRQ_EL0);
+	if (timerFrequency == 0)
+		return 0;
+
+	const uint64 kAddsPerLoop = 32;
+	const uint64 kLoops = 100000;
+		// 3.2 million cycles: about a millisecond
+	const int kRuns = 24;
+
+	uint64 best = 0;
+	for (int run = 0; run < kRuns; run++) {
+		uint64 counter = 0;
+		uint64 loops = kLoops;
+
+		cpu_status state = disable_interrupts();
+		asm volatile("isb");
+		uint64 start = READ_SPECIALREG(CNTVCT_EL0);
+		asm volatile(
+			"1:\n"
+			".rept 32\n"
+			"add %[counter], %[counter], #1\n"
+			".endr\n"
+			"subs %[loops], %[loops], #1\n"
+			"b.ne 1b\n"
+			: [counter] "+r" (counter), [loops] "+r" (loops)
+			:
+			: "cc");
+		asm volatile("isb");
+		uint64 end = READ_SPECIALREG(CNTVCT_EL0);
+		restore_interrupts(state);
+
+		if (end <= start || counter != kAddsPerLoop * kLoops)
+			continue;
+
+		uint64 frequency = kAddsPerLoop * kLoops * timerFrequency / (end - start);
+		if (frequency > best)
+			best = frequency;
+	}
+
+	return best;
+}
 
 
 void
@@ -29,8 +90,8 @@ arch_fill_topology_node(cpu_topology_node_info* node, int32 cpu)
 		case B_TOPOLOGY_CORE:
 			node->data.core.model = static_cast<uint32>(gCPU[cpu].arch.midr);
 			// TODO: This can be taken from SMBIOS Type 4, or the device tree depending on the
-			// device
-			node->data.core.default_frequency = 0;
+			// device. Until then: the speed measured at boot.
+			node->data.core.default_frequency = sCPUFrequency;
 			break;
 		default:
 			break;
@@ -100,6 +161,9 @@ arch_system_info_init(struct kernel_args *args)
 			break;
 	}
 
+	sCPUFrequency = measure_cpu_frequency();
+	dprintf("CPU clock speed, measured: %" B_PRIu64 " MHz\n", sCPUFrequency / 1000000);
+
 	return B_OK;
 }
 
@@ -113,7 +177,8 @@ arch_get_frequency(uint64 *frequency, int32 cpu)
 	// * on Apple M-series, p-state registers
 	// * ACPI CPPC feedback counters
 	// In QEMU, the only one that "works" is PMU, but it returns constant 1 GHz.
+	// Until one of them is used: the speed measured at boot.
 
-	*frequency = 0;
+	*frequency = sCPUFrequency;
 	return B_OK;
 }
