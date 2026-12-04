@@ -1272,11 +1272,17 @@ vm_map_cache(VMAddressSpace* addressSpace, VMCache* cache, off_t offset,
 	if (mapping == REGION_PRIVATE_MAP) {
 		VMCache* newCache;
 
-		// create an anonymous cache
+		// create an anonymous cache of the kind of the one below, if that
+		// is an anonymous one: when that one is left with this as its only
+		// consumer, the two are merged, and a swappable cache cannot take
+		// over one that is not (fork() of an area with B_FULL_LOCK, then the
+		// parent goes first: "merge with incompatible cache" panic)
 		status = VMCacheFactory::CreateAnonymousCache(newCache,
 			(protection & B_STACK_AREA) != 0
 				|| (protection & B_OVERCOMMITTING_AREA) != 0, 0,
-			cache->GuardSize() / B_PAGE_SIZE, true, VM_PRIORITY_USER);
+			cache->GuardSize() / B_PAGE_SIZE,
+			dynamic_cast<VMAnonymousNoSwapCache*>(cache) == NULL,
+			VM_PRIORITY_USER);
 		if (status != B_OK)
 			goto err1;
 
