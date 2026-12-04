@@ -1089,10 +1089,24 @@ SysInfoView::_GetCPUInfo()
 
 	delete[] topology;
 
+	// Leave out what the system does not know (a model, on a virtual
+	// machine's generic CPU; a clock speed, where nothing reports one)
+	// instead of showing an empty name or "0 MHz".
 	BString cpuType;
-	cpuType << get_cpu_vendor_string(cpuVendor) << " "
-		<< get_cpu_model_string(platform, cpuVendor, cpuModel)
-		<< " @ " << _GetCPUFrequency();
+	const char* vendor = get_cpu_vendor_string(cpuVendor);
+	const char* model = get_cpu_model_string(platform, cpuVendor, cpuModel);
+	if (vendor != NULL && vendor[0] != '\0')
+		cpuType << vendor;
+	if (model != NULL && model[0] != '\0') {
+		if (!cpuType.IsEmpty())
+			cpuType << " ";
+		cpuType << model;
+	}
+	if (get_rounded_cpu_speed() > 0) {
+		if (!cpuType.IsEmpty())
+			cpuType << " @ ";
+		cpuType << _GetCPUFrequency();
+	}
 
 	return cpuType;
 }
