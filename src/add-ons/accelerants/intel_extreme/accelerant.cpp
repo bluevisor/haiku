@@ -647,6 +647,13 @@ intel_get_accelerant_device_info(accelerant_device_info* info)
 	else
 		strcpy(info->name, "Intel");
 
+	// the two Gemini Lake chips have names of their own
+	if (strcmp(gInfo->shared_info->device_identifier, "GeminiLake GT1") == 0)
+		strcpy(info->name, "Intel UHD Graphics 600");
+	else if (strcmp(gInfo->shared_info->device_identifier,
+			"GeminiLake GT1.5") == 0)
+		strcpy(info->name, "Intel UHD Graphics 605");
+
 	strcpy(info->chipset, gInfo->shared_info->device_identifier);
 	strcpy(info->serial_no, "None");
 
