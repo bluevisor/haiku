@@ -1562,6 +1562,19 @@ Desktop::MoveWindowBy(Window* window, float x, float y, int32 workspace)
 	copyRegion.IntersectWith(&newDirtyRegion);
 		// newDirtyRegion == the windows old visible region
 
+	if (direct) {
+		// What the client of a direct window draws is on the screen only:
+		// the back buffer never saw it, and has in its place whatever was
+		// there before the window. Copying the window's contents would put
+		// that over the client's picture at every step of a drag, until
+		// its next frame (a flicker between the picture and the desktop).
+		// The contents stay as they are instead, and dirty: the client
+		// draws them again as soon as it is connected.
+		BRegion contents(window->VisibleContentRegion());
+		contents.OffsetBy((int32)-x, (int32)-y);
+		copyRegion.Exclude(&contents);
+	}
+
 	// include the the new visible region of the window being
 	// moved into the dirty region (for now)
 	newDirtyRegion.Include(&window->VisibleRegion());
