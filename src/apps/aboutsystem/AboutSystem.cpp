@@ -44,6 +44,7 @@
 #include <PathFinder.h>
 #include <PopUpMenu.h>
 #include <Resources.h>
+#include <Screen.h>
 #include <ScrollView.h>
 #include <String.h>
 #include <StringFormat.h>
@@ -272,6 +273,7 @@ private:
 			BString			_GetCPUInfo();
 			BString			_GetCPUFrequency();
 			BString			_GetRamSize(system_info*);
+			BString			_GetGraphicsInfo();
 			BString			_GetRamUsage(system_info*);
 			BString			_GetKernelDateTime(system_info*);
 			BString			_GetUptime();
@@ -285,6 +287,7 @@ private:
 			BStringView*	fCPUInfoView;
 			BStringView*	fMemSizeView;
 			BStringView*	fMemUsageView;
+			BStringView*	fGraphicsInfoView;
 			BStringView*	fKernelDateTimeView;
 			BTextView*		fUptimeView;
 
@@ -297,8 +300,8 @@ private:
 			float			fCachedBaseHeight;
 			float			fCachedMinHeight;
 
-	static const uint8		kLabelCount = 5;
-	static const uint8		kSubtextCount = 5;
+	static const uint8		kLabelCount = 6;
+	static const uint8		kSubtextCount = 6;
 };
 
 
@@ -595,6 +598,7 @@ SysInfoView::SysInfoView()
 	fCPUInfoView(NULL),
 	fMemSizeView(NULL),
 	fMemUsageView(NULL),
+	fGraphicsInfoView(NULL),
 	fKernelDateTimeView(NULL),
 	fUptimeView(NULL),
 	fDragger(NULL),
@@ -620,6 +624,11 @@ SysInfoView::SysInfoView()
 	// Memory size and usage
 	fMemSizeView = _CreateLabel("memlabel", _GetRamSize(&sysInfo));
 	fMemUsageView = _CreateSubtext("ramusagetext", _GetRamUsage(&sysInfo));
+
+	// Graphics card
+	BStringView* graphicsLabel = _CreateLabel("graphicslabel",
+		B_TRANSLATE("Graphics:"));
+	fGraphicsInfoView = _CreateSubtext("graphicstext", _GetGraphicsInfo());
 
 	// Kernel build time/date
 	BStringView* kernelLabel = _CreateLabel("kernellabel", B_TRANSLATE("Kernel:"));
@@ -649,6 +658,10 @@ SysInfoView::SysInfoView()
 		// Memory:
 		.Add(fMemSizeView)
 		.Add(fMemUsageView)
+		.AddStrut(offset)
+		// Graphics:
+		.Add(graphicsLabel)
+		.Add(fGraphicsInfoView)
 		.AddStrut(offset)
 		// Kernel:
 		.Add(kernelLabel)
@@ -739,6 +752,8 @@ SysInfoView::CacheInitialSize()
 		fCPUInfoView->StringWidth(fCPUInfoView->Text()) + insets));
 	fCachedMinWidth = ceilf(std::max(fCachedMinWidth,
 		fMemSizeView->StringWidth(fMemSizeView->Text()) + insets));
+	fCachedMinWidth = ceilf(std::max(fCachedMinWidth,
+		fGraphicsInfoView->StringWidth(fGraphicsInfoView->Text()) + insets));
 
 	// width is fixed, height can grow in Pulse()
 	fCachedBaseHeight = _BaseHeight();
@@ -1110,6 +1125,30 @@ SysInfoView::_GetRamSize(system_info* sysInfo)
 		"2048 MiB Memory:"), max_and_ignored_pages(sysInfo));
 
 	return ramSize;
+}
+
+
+// The graphics card as its driver names it, as in the Screen preferences.
+BString
+SysInfoView::_GetGraphicsInfo()
+{
+	BString graphics;
+	accelerant_device_info info;
+	if (BScreen(B_MAIN_SCREEN_ID).GetDeviceInfo(&info) == B_OK) {
+		info.name[sizeof(info.name) - 1] = '\0';
+		info.chipset[sizeof(info.chipset) - 1] = '\0';
+		// the chipset only when it adds something ("Virtio" does not, to
+		// "VirtioGpu Driver")
+		graphics = info.name[0] != '\0' ? info.name : info.chipset;
+		if (info.name[0] != '\0' && info.chipset[0] != '\0'
+			&& graphics.IFindFirst(info.chipset) < 0) {
+			graphics << " (" << info.chipset << ")";
+		}
+	}
+	if (graphics.IsEmpty())
+		graphics = B_TRANSLATE("Unknown");
+
+	return graphics;
 }
 
 
